@@ -1,5 +1,7 @@
 // A WebSocket over TLS that trusts exactly one certificate: the agent's
 // self-signed one, by the SHA-256 fingerprint from the pairing QR code.
+// An empty fingerprint trusts whatever certificate the server shows (first
+// pairing from Bonjour); onOpen always reports the SHA-256 of the leaf seen.
 // React Native's built-in WebSocket can't pin a certificate, so this does.
 
 import CryptoKit
@@ -21,7 +23,7 @@ public final class PinnedSocketModule: Module {
         return
       }
       let s = PinnedSocket(url: target, fingerprint: fingerprint.lowercased())
-      s.onOpen = { [weak self] in self?.sendEvent("onOpen", [:]) }
+      s.onOpen = { [weak self] fp in self?.sendEvent("onOpen", ["fp": fp]) }
       s.onMessage = { [weak self] text in self?.sendEvent("onMessage", ["data": text]) }
       s.onClose = { [weak self] reason in self?.sendEvent("onClose", ["reason": reason]) }
       self.socket = s
@@ -42,7 +44,7 @@ public final class PinnedSocketModule: Module {
 final class PinnedSocket: NSObject, URLSessionWebSocketDelegate {
   let url: URL
   let fingerprint: String
-  var onOpen: (() -> Void)?
+  var onOpen: ((String) -> Void)?
   var onMessage: ((String) -> Void)?
   var onClose: ((String) -> Void)?
 
@@ -50,6 +52,8 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate {
   private var task: URLSessionWebSocketTask?
   private let lock = NSLock()
   private var finished = false
+  /// SHA-256 hex of the leaf certificate the server showed, set in the trust challenge.
+  private var seenFingerprint = ""
 
   init(url: URL, fingerprint: String) {
     self.url = url
@@ -108,7 +112,10 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate {
   }
 
   func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
-    onOpen?()
+    lock.lock()
+    let fp = seenFingerprint
+    lock.unlock()
+    onOpen?(fp)
   }
 
   func urlSession(
@@ -136,7 +143,11 @@ final class PinnedSocket: NSObject, URLSessionWebSocketDelegate {
     }
     let der = SecCertificateCopyData(leaf) as Data
     let hex = SHA256.hash(data: der).map { String(format: "%02x", $0) }.joined()
-    if hex == fingerprint {
+    lock.lock()
+    seenFingerprint = hex
+    lock.unlock()
+    // Empty fingerprint: trust on first use, the caller pins what onOpen reports.
+    if fingerprint.isEmpty || hex == fingerprint {
       completionHandler(.useCredential, URLCredential(trust: trust))
     } else {
       completionHandler(.cancelAuthenticationChallenge, nil)

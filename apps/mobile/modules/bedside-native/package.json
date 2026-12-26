@@ -1,0 +1,9 @@
+{
+  "name": "bedside-native",
+  "version": "0.1.0",
+  "description": "Bedside phone side: Bonjour discovery, Wake-on-LAN, lock screen controls, volume buttons, app icon",
+  "license": "Apache-2.0",
+  "author": "bedside",
+  "homepage": "https://github.com/debojitsaha/bedside",
+  "main": "index.ts"
+}

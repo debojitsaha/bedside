@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["BedsideNativeModule"] },
+  "android": { "modules": ["expo.modules.bedsidenative.BedsideNativeModule"] }
+}

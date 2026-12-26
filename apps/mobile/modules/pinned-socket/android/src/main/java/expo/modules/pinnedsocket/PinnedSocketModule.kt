@@ -1,5 +1,7 @@
 // A WebSocket over TLS that trusts exactly one certificate: the agent's
 // self-signed one, by the SHA-256 fingerprint from the pairing QR code.
+// An empty fingerprint trusts whatever certificate the server shows (first
+// pairing from Bonjour); onOpen always reports the SHA-256 of the leaf seen.
 // Android side of modules/pinned-socket; same events as the Swift side.
 
 package expo.modules.pinnedsocket
@@ -10,6 +12,7 @@ import java.security.MessageDigest
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
@@ -55,6 +58,8 @@ class PinnedSocketModule : Module() {
     val mine = generation
     socket?.cancel()
 
+    // SHA-256 hex of the leaf certificate the server showed.
+    val seen = AtomicReference("")
     val trust = object : X509TrustManager {
       override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
         throw CertificateException("client certificates are not used")
@@ -62,8 +67,10 @@ class PinnedSocketModule : Module() {
 
       override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {
         val leaf = chain.firstOrNull() ?: throw CertificateException("no certificate")
-        val hex = MessageDigest.getInstance("SHA-256").digest(leaf.encoded).joinToString("") { "%02x".format(it) }
-        if (hex != fingerprint) throw CertificateException("certificate doesn't match the paired computer")
+        val hex = sha256Hex(leaf)
+        seen.set(hex)
+        // Empty fingerprint: trust on first use, the caller pins what onOpen reports.
+        if (fingerprint.isNotEmpty() && hex != fingerprint) throw CertificateException("certificate doesn't match the paired computer")
       }
 
       override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
@@ -86,7 +93,11 @@ class PinnedSocketModule : Module() {
     }
     socket = http.newWebSocket(request, object : WebSocketListener() {
       override fun onOpen(webSocket: WebSocket, response: Response) {
-        if (mine == generation) sendEvent("onOpen", mapOf<String, Any>())
+        if (mine != generation) return
+        val fp = seen.get().ifEmpty {
+          (response.handshake?.peerCertificates?.firstOrNull() as? X509Certificate)?.let { sha256Hex(it) } ?: ""
+        }
+        sendEvent("onOpen", mapOf("fp" to fp))
       }
 
       override fun onMessage(webSocket: WebSocket, text: String) {
@@ -103,3 +114,6 @@ class PinnedSocketModule : Module() {
     })
   }
 }
+
+private fun sha256Hex(cert: X509Certificate): String =
+  MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
