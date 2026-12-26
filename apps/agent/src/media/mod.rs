@@ -229,14 +229,26 @@ impl Media {
 fn merge(os: Vec<SessionState>, browser: Vec<SessionState>) -> Vec<SessionState> {
     let norm = |s: &str| s.trim().to_lowercase();
     let tab_titles: Vec<String> = browser.iter().map(|b| norm(&b.title)).filter(|t| !t.is_empty()).collect();
+    let site_names: Vec<String> = browser.iter().map(|b| norm(&b.app)).collect();
+    // Same video, told apart from the title alone: Netflix gives the OS just
+    // "Netflix" while the extension reads the real title off the page.
+    let same_video = |o: &SessionState| {
+        browser.iter().any(|b| {
+            o.dur_ms > 60_000
+                && (o.dur_ms - b.dur_ms).abs() <= 3_000
+                && (o.position_now() - b.position_now()).abs() <= 10_000
+        })
+    };
     let mut out: Vec<SessionState> = os
         .into_iter()
         .filter(|o| {
             let t = norm(&o.title);
-            t.is_empty() || !tab_titles.iter().any(|bt| bt.contains(&t) || t.contains(bt.as_str()))
+            let named = !t.is_empty()
+                && (site_names.contains(&t) || tab_titles.iter().any(|bt| bt.contains(&t) || t.contains(bt.as_str())));
+            !named && !same_video(o)
         })
-        .chain(browser)
         .collect();
+    out.extend(browser);
     out.sort_by_key(|s| (!s.playing, s.source == Source::Os));
     out
 }
@@ -283,6 +295,20 @@ mod tests {
         let merged = merge(os, browser);
         let ids: Vec<_> = merged.iter().map(|s| s.id.as_str()).collect();
         assert_eq!(ids, ["ext:7", "os:spotify"]);
+    }
+
+    #[test]
+    fn netflix_os_copy_with_generic_title_is_dropped() {
+        let mut os = s("os:com.google.Chrome", Source::Os, "Netflix", true);
+        os.dur_ms = 10_000_000;
+        os.pos_ms = 900_000;
+        let mut tab = s("ext:3", Source::Browser, "O.M Operation Mole", true);
+        tab.app = "Netflix".into();
+        tab.dur_ms = 10_000_500;
+        tab.pos_ms = 901_000;
+        let merged = merge(vec![os], vec![tab]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].id, "ext:3");
     }
 
     #[test]
