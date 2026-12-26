@@ -87,9 +87,9 @@ jobs:
           path: bedside-android.apk
           retention-days: 14
 
-  ios-compile:
-    # Proves the iPhone app (and its Swift module) compiles. Installing on
-    # an iPhone needs your Apple ID on your Mac: see the README.
+  ios:
+    # Builds an unsigned bedside.ipa for real iPhones. Sign and install it
+    # from your Mac with xtool (or Sideloadly): see the README.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -104,13 +104,24 @@ jobs:
         run: npx expo prebuild --platform ios
         env:
           CI: 1
-      - name: Build for the simulator, unsigned
+      - name: Build for iPhone, unsigned
         working-directory: apps/mobile/ios
         run: |
           set +e
-          xcodebuild -workspace bedside.xcworkspace -scheme bedside -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build > build.log 2>&1
+          xcodebuild -workspace bedside.xcworkspace -scheme bedside -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1
           status=$?
           grep -E "error:|\*\* BUILD" build.log | head -60
           exit $status
+      - name: Package bedside.ipa
+        working-directory: apps/mobile/ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/bedside.app Payload/
+          zip -qry ../../../bedside.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-ios
+          path: bedside.ipa
+          retention-days: 14
