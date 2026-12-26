@@ -1,0 +1,14 @@
+bedside
+Copyright 2026 Debojit Saha
+
+This product includes software from Remote Duo Host
+(https://github.com/iRunTech/remote-duo), Copyright iRunTech, licensed under
+the Apache License 2.0. Files under apps/agent/src that start with an
+"Adapted from Remote Duo Host" header were taken from it and modified.
+"Remote Duo" and its icon are trademarks of iRunTech; bedside is not
+affiliated with or endorsed by iRunTech.
+
+On macOS, scripts/fetch-mediaremote-adapter.sh downloads and builds
+mediaremote-adapter (https://github.com/ungive/mediaremote-adapter),
+Copyright (c) 2025 Jonas van den Berg and contributors, BSD 3-Clause License.
+It is not included in this repository.

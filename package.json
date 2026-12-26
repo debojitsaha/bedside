@@ -1,0 +1,9 @@
+{
+  "name": "bedside",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "build:extension": "pnpm --filter @bedside/extension build"
+  }
+}
