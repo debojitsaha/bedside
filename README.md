@@ -69,19 +69,24 @@ this source. Scan the QR code from the desktop app's menu.
 
 ### iPhone
 
-iOS only installs apps signed for your device, so this one step runs on your Mac (Xcode installed,
-signed in with your Apple ID under Xcode → Settings → Accounts; a free Apple ID works for 7 days at
-a time):
+GitHub builds an unsigned `bedside.ipa` (artifact **bedside-ios**). iOS only runs apps signed for
+your device, so sign and install it from your Mac with [xtool](https://github.com/xtool-org/xtool),
+no Xcode needed for this step. A free Apple ID works for 7 days at a time; run the install again
+after that.
 
 ```sh
-pnpm install
-cd apps/mobile
-npx expo run:ios --device     # plug in the iPhone, pick it from the list
+brew install xtool-org/tap/xtool
+xtool auth                    # sign in with your Apple ID
+xtool install bedside.ipa     # iPhone plugged in and unlocked
 ```
 
 On the iPhone, trust your Apple ID once under Settings → General → VPN & Device Management, and turn
 on Developer Mode if iOS asks. Then scan the QR code, or point the Camera app at it: the
 `bedside://` link opens the app.
+
+If `xtool install` won't take the app, [Sideloadly](https://sideloadly.io) does the same signing
+from a Mac or a Windows PC. With Xcode on a recent macOS, `cd apps/mobile && npx expo run:ios
+--device` also works.
 
 ### From source, for development
 
