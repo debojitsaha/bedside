@@ -1,4 +1,5 @@
 {
-  "platforms": ["apple"],
-  "apple": { "modules": ["PinnedSocketModule"] }
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["PinnedSocketModule"] },
+  "android": { "modules": ["expo.modules.pinnedsocket.PinnedSocketModule"] }
 }

@@ -49,7 +49,7 @@ export default function Remote() {
   );
 
   if (status === 'unsupported') {
-    return <Empty p={p} title="This phone isn't supported yet" body="bedside runs on iPhone for now." />;
+    return <Empty p={p} title="This phone isn't supported yet" body="bedside runs on iPhone and Android." />;
   }
   if (!computer) {
     return (
