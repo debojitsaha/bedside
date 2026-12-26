@@ -3,20 +3,19 @@
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { Link, Stack } from 'expo-router';
-import type { SFSymbol } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { hasCap, positionNow, type MediaAction, type SessionState } from '@bedside/protocol';
 import { GesturePad } from '../components/GesturePad';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { Scrubber } from '../components/Scrubber';
 import { useConnection } from '../lib/connection';
 import { usePalette, type Palette } from '../lib/theme';
 
 export default function Remote() {
   const p = usePalette();
-  const { status, computer, sessions, error, send } = useConnection();
+  const { status, computer, computers, sessions, error, send, reconnect } = useConnection();
   const [selected, setSelected] = useState<string | null>(null);
   const [, tick] = useState(0);
 
@@ -40,7 +39,7 @@ export default function Remote() {
         headerRight: () => (
           <Link href="/settings" asChild>
             <Pressable hitSlop={12} accessibilityLabel="Settings">
-              <Icon name="gearshape" color={p.accent} />
+              <Icon name="settings" color={p.accent} />
             </Pressable>
           </Link>
         ),
@@ -50,6 +49,20 @@ export default function Remote() {
 
   if (status === 'unsupported') {
     return <Empty p={p} title="This phone isn't supported yet" body="bedside runs on iPhone and Android." />;
+  }
+  if (!computer && computers.length > 0) {
+    return (
+      <>
+        {header}
+        <Empty p={p} title="Not connected" body="Choose which computer to control.">
+          <Link href="/settings" asChild>
+            <Pressable style={[styles.primary, { backgroundColor: p.accent }]}>
+              <Text style={styles.primaryText}>Choose a computer</Text>
+            </Pressable>
+          </Link>
+        </Empty>
+      </>
+    );
   }
   if (!computer) {
     return (
@@ -71,10 +84,19 @@ export default function Remote() {
     <ScrollView contentContainerStyle={styles.screen} style={{ backgroundColor: p.bg }}>
       {header}
       <View style={styles.statusRow}>
-        <View style={[styles.dot, { backgroundColor: live ? p.good : p.secondary }]} />
-        <Text style={[styles.statusText, { color: p.secondary }]}>
-          {computer.name} · {live ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Offline'}
-        </Text>
+        <Link href="/settings" asChild>
+          <Pressable style={styles.statusLink} accessibilityRole="button" accessibilityHint="Switch or disconnect computers">
+            <View style={[styles.dot, { backgroundColor: live ? p.good : p.secondary }]} />
+            <Text style={[styles.statusText, { color: p.secondary }]} numberOfLines={1}>
+              {computer.name} · {live ? 'Connected' : status === 'connecting' ? 'Connecting…' : 'Offline'}
+            </Text>
+          </Pressable>
+        </Link>
+        {!live ? (
+          <Pressable onPress={reconnect} hitSlop={8} accessibilityRole="button">
+            <Text style={{ color: p.accent, fontSize: 13, fontWeight: '600' }}>Reconnect</Text>
+          </Pressable>
+        ) : null}
       </View>
       {error ? <Text style={[styles.error, { color: p.danger }]}>{error}</Text> : null}
 
@@ -105,7 +127,7 @@ export default function Remote() {
               <Image source={{ uri: session.artwork }} style={styles.art} contentFit="cover" transition={200} />
             ) : (
               <View style={[styles.art, { backgroundColor: p.card, alignItems: 'center', justifyContent: 'center' }]}>
-                <Icon name="play.rectangle" size={36} color={p.secondary} />
+                <Icon name="video" size={36} color={p.secondary} />
               </View>
             )}
             <View style={{ flex: 1 }}>
@@ -129,17 +151,17 @@ export default function Remote() {
           />
 
           <View style={styles.transport}>
-            <Btn p={p} icon="backward.end.fill" on={hasCap(session, 'prev')} onPress={() => media('prev')} />
-            <Btn p={p} icon="gobackward.10" on={hasCap(session, 'seek')} onPress={() => media('seek_by', { delta_ms: -10_000 })} />
+            <Btn p={p} icon="prev" on={hasCap(session, 'prev')} onPress={() => media('prev')} />
+            <Btn p={p} icon="back10" on={hasCap(session, 'seek')} onPress={() => media('seek_by', { delta_ms: -10_000 })} />
             <Btn
               p={p}
               big
-              icon={session.playing ? 'pause.fill' : 'play.fill'}
+              icon={session.playing ? 'pause' : 'play'}
               on={hasCap(session, 'play_pause')}
               onPress={() => media('play_pause')}
             />
-            <Btn p={p} icon="goforward.10" on={hasCap(session, 'seek')} onPress={() => media('seek_by', { delta_ms: 10_000 })} />
-            <Btn p={p} icon="forward.end.fill" on={hasCap(session, 'next')} onPress={() => media('next')} />
+            <Btn p={p} icon="fwd10" on={hasCap(session, 'seek')} onPress={() => media('seek_by', { delta_ms: 10_000 })} />
+            <Btn p={p} icon="next" on={hasCap(session, 'next')} onPress={() => media('next')} />
           </View>
 
           <View style={styles.actions}>
@@ -148,7 +170,7 @@ export default function Remote() {
               <Pill p={p} label="Next episode" onPress={() => media('next_episode')} />
             ) : null}
             {hasCap(session, 'subtitles') ? <Pill p={p} label="Subtitles" onPress={() => media('toggle_subtitles')} /> : null}
-            <Pill p={p} label="Fullscreen" onPress={() => key('f')} />
+            <Pill p={p} label="Fullscreen" onPress={() => media('fullscreen')} />
           </View>
         </>
       ) : (
@@ -156,9 +178,9 @@ export default function Remote() {
       )}
 
       <View style={styles.volume}>
-        <Btn p={p} icon="speaker.wave.1.fill" on={live} onPress={() => key('volume_down')} />
-        <Btn p={p} icon="speaker.slash.fill" on={live} onPress={() => key('mute')} />
-        <Btn p={p} icon="speaker.wave.3.fill" on={live} onPress={() => key('volume_up')} />
+        <Btn p={p} icon="volDown" on={live} onPress={() => key('volume_down')} />
+        <Btn p={p} icon="mute" on={live} onPress={() => key('mute')} />
+        <Btn p={p} icon="volUp" on={live} onPress={() => key('volume_up')} />
       </View>
 
       <GesturePad
@@ -170,7 +192,7 @@ export default function Remote() {
   );
 }
 
-function Btn({ p, icon, on, big, onPress }: { p: Palette; icon: SFSymbol; on: boolean; big?: boolean; onPress: () => void }) {
+function Btn({ p, icon, on, big, onPress }: { p: Palette; icon: IconName; on: boolean; big?: boolean; onPress: () => void }) {
   return (
     <Pressable
       disabled={!on}
@@ -207,7 +229,7 @@ function Pill({ p, label, onPress }: { p: Palette; label: string; onPress: () =>
 function Empty({ p, title, body, children }: { p: Palette; title: string; body: string; children?: React.ReactNode }) {
   return (
     <View style={[styles.empty, { backgroundColor: p.bg }]}>
-      <Icon name="bed.double" size={48} color={p.secondary} />
+      <Icon name="bed" size={48} color={p.secondary} />
       <Text style={[styles.title, { color: p.text, textAlign: 'center' }]}>{title}</Text>
       <Text style={[styles.sub, { color: p.secondary, textAlign: 'center' }]}>{body}</Text>
       {children}
@@ -217,7 +239,8 @@ function Empty({ p, title, body, children }: { p: Palette; title: string; body: 
 
 const styles = StyleSheet.create({
   screen: { padding: 20, gap: 16, flexGrow: 1 },
-  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  statusLink: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   statusText: { fontSize: 13 },
   error: { fontSize: 13 },
