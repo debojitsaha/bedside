@@ -107,7 +107,10 @@ jobs:
       - name: Build for the simulator, unsigned
         working-directory: apps/mobile/ios
         run: |
+          set +e
           xcodebuild -workspace bedside.xcworkspace -scheme bedside -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO build | tail -40
-          exit ${PIPESTATUS[0]}
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO build > build.log 2>&1
+          status=$?
+          grep -E "error:|\*\* BUILD" build.log | head -60
+          exit $status
