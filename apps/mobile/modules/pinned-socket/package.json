@@ -1,0 +1,9 @@
+{
+  "name": "pinned-socket",
+  "version": "0.1.0",
+  "description": "WebSocket over TLS that trusts exactly one certificate, by SHA-256 fingerprint",
+  "license": "Apache-2.0",
+  "author": "bedside",
+  "homepage": "https://github.com/debojitsaha/bedside",
+  "main": "index.ts"
+}
