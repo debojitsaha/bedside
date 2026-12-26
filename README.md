@@ -51,9 +51,9 @@ pushing a tag like `v0.1.0`.
 
 ### Mac
 
-1. Download **bedside-macos**, unzip, move `bedside.app` to Applications.
+1. Download **bedside-macos**, unzip, move `Bedside.app` to Applications.
 2. It isn't notarized, so clear the download flag once, then open it:
-   `xattr -dr com.apple.quarantine /Applications/bedside.app`
+   `xattr -dr com.apple.quarantine /Applications/Bedside.app`
 3. A bed icon appears in the menu bar. Allow **Accessibility** when asked (for keys like fullscreen
    and volume) and **Local Network**.
 
