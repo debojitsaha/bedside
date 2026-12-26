@@ -36,7 +36,8 @@ function snapshot(): Omit<SessionState, 'id'> | null {
   const meta = navigator.mediaSession?.metadata;
   const title = titleFromPage() || meta?.title || document.title.replace(/\s*[-|]\s*(Netflix|YouTube|Prime Video|JioHotstar).*$/i, '');
   const caps = ['play_pause', 'seek'];
-  if (findButton(site, 'skipIntro') || site.skipIntro) caps.push('skip_intro');
+  // Only while the site shows its skip button: once skipped, the phone hides it.
+  if (findButton(site, 'skipIntro')) caps.push('skip_intro');
   if (findButton(site, 'nextEpisode') || site.nextEpisode) caps.push('next_episode', 'next');
   if (site.subtitles || site.subtitlesInPage) caps.push('subtitles');
   caps.push('fullscreen');
