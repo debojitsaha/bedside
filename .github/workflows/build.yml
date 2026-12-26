@@ -1,0 +1,113 @@
+name: build
+# Installable builds for every device. Run it from the Actions tab
+# ("Run workflow"), or push a tag like v0.1.0. Files appear under the run's
+# Artifacts for 14 days.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p bedside-agent
+      - run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/bedside-agent.exe dist/
+          Copy-Item LICENSE, NOTICE dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-windows
+          path: dist/
+          retention-days: 14
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p bedside-agent
+      - run: scripts/fetch-mediaremote-adapter.sh
+      - run: scripts/macos/package-app.sh
+      - run: cd dist && ditto -c -k --keepParent bedside.app bedside-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-macos
+          path: dist/bedside-macos.zip
+          retention-days: 14
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:extension
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-extension
+          path: apps/extension/dist/
+          retention-days: 14
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the Android project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: 1
+      - name: Build the APK (signed with the debug key, for sideloading)
+        working-directory: apps/mobile/android
+        run: ./gradlew assembleRelease --no-daemon
+      - run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk bedside-android.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-android
+          path: bedside-android.apk
+          retention-days: 14
+
+  ios-compile:
+    # Proves the iPhone app (and its Swift module) compiles. Installing on
+    # an iPhone needs your Apple ID on your Mac: see the README.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the iOS project
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios
+        env:
+          CI: 1
+      - name: Build for the simulator, unsigned
+        working-directory: apps/mobile/ios
+        run: |
+          xcodebuild -workspace bedside.xcworkspace -scheme bedside -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO build | tail -40
+          exit ${PIPESTATUS[0]}
