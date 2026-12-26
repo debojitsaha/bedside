@@ -3,10 +3,12 @@
 import AppIntents
 import Foundation
 
+@available(iOS 18.0, *)
 private func open(_ action: String) -> OpenURLIntent {
   OpenURLIntent(URL(string: "bedside://do/\(action)")!)
 }
 
+@available(iOS 18.0, *)
 struct PlayPauseIntent: AppIntent {
   static let title: LocalizedStringResource = "Play or pause"
   static let description = IntentDescription("Plays or pauses what's on your computer.")
@@ -17,6 +19,7 @@ struct PlayPauseIntent: AppIntent {
   }
 }
 
+@available(iOS 18.0, *)
 struct SkipIntroIntent: AppIntent {
   static let title: LocalizedStringResource = "Skip intro"
   static let description = IntentDescription("Skips the intro of what's playing on your computer.")
@@ -27,6 +30,7 @@ struct SkipIntroIntent: AppIntent {
   }
 }
 
+@available(iOS 18.0, *)
 struct SleepTimer30Intent: AppIntent {
   static let title: LocalizedStringResource = "Sleep timer, 30 minutes"
   static let description = IntentDescription("Pauses your computer and sleeps its display in 30 minutes.")
@@ -37,6 +41,7 @@ struct SleepTimer30Intent: AppIntent {
   }
 }
 
+@available(iOS 18.0, *)
 struct BedsideShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
@@ -61,4 +66,5 @@ struct BedsideShortcuts: AppShortcutsProvider {
 }
 
 @main
+@available(iOS 18.0, *)
 struct BedsideIntentsExtension: AppIntentsExtension {}
