@@ -1,11 +1,10 @@
 name: build-extension
 # Builds the browser extension for Chrome, Edge and Brave. Run it from the Actions tab ("Run workflow"),
-# or push a tag like v0.1.0 to build every platform. The file appears under
-# the run's Artifacts for 14 days.
+# or run "build" to make every platform at once. The file appears under the
+# run's Artifacts for 14 days.
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
+  workflow_call:
 
 jobs:
   extension:

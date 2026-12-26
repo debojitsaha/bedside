@@ -39,7 +39,8 @@ Not yet: system volume as a slider, sleep timer, trackpad screen, off-LAN relay,
 
 Each device has its own workflow: **build-windows**, **build-macos**, **build-extension**,
 **build-android** and **build-ios**. Actions tab → pick one → **Run workflow**, then download the
-artifact from the finished run (kept for 14 days). Pushing a tag like `v0.1.0` runs all five.
+artifact from the finished run (kept for 14 days). **build** runs all five at once, and so does
+pushing a tag like `v0.1.0`.
 
 ### Windows PC
 
