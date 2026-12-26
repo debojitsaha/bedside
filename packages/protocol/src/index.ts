@@ -14,8 +14,23 @@ export const Cap = z.enum([
   'next_episode',
   'subtitles',
   'fullscreen',
+  // Phase 3, per site (sent by the extension when the player supports it).
+  'speed',
+  'audio',
+  'up_next',
 ]);
 export type Cap = z.infer<typeof Cap>;
+
+export const Track = z.object({ id: z.string(), label: z.string(), active: z.boolean() });
+export type Track = z.infer<typeof Track>;
+
+export const UpNextItem = z.object({
+  id: z.string(),
+  title: z.string(),
+  subtitle: z.string().optional(),
+  artwork: z.string().optional(),
+});
+export type UpNextItem = z.infer<typeof UpNextItem>;
 
 export const SessionState = z.object({
   /** `os:<app id>` or `ext:<tab id>`. */
@@ -34,6 +49,14 @@ export const SessionState = z.object({
   at: z.number(),
   /** Unknown caps from newer agents are kept as plain strings. */
   caps: z.array(z.string()),
+  /** Site id for the badge and search: netflix, youtube, prime, hotstar, ... */
+  site: z.string().optional(),
+  /** Playback rate, 1 = normal (cap `speed`). */
+  speed: z.number().optional(),
+  /** Audio languages (cap `audio`). */
+  audio_tracks: z.array(Track).optional(),
+  /** What plays next on this site (cap `up_next`). */
+  up_next: z.array(UpNextItem).optional(),
 });
 export type SessionState = z.infer<typeof SessionState>;
 
@@ -49,6 +72,12 @@ export const MediaAction = z.enum([
   'next_episode',
   'toggle_subtitles',
   'fullscreen',
+  /** value: number, e.g. 1.25 */
+  'set_speed',
+  /** value: Track.id */
+  'set_audio',
+  /** value: UpNextItem.id */
+  'play_item',
 ]);
 export type MediaAction = z.infer<typeof MediaAction>;
 
@@ -75,17 +104,53 @@ export const ClientMsg = z.discriminatedUnion('t', [
     action: MediaAction,
     pos_ms: z.number().optional(),
     delta_ms: z.number().optional(),
+    /** Argument for set_speed (number), set_audio and play_item (string id). */
+    value: z.union([z.number(), z.string()]).optional(),
   }),
   z.object({ t: z.literal('ping') }),
+  /** Phase 2: system volume. `set` takes level 0..100. */
+  z.object({ t: z.literal('volume'), action: z.enum(['up', 'down', 'mute', 'set']), level: z.number().optional() }),
+  /** Phase 2: sleep timer, run on the computer so it keeps going when the phone locks. */
+  z.object({
+    t: z.literal('sleep'),
+    /** Minutes from now; omit with end_of_episode or cancel. */
+    minutes: z.number().optional(),
+    /** Stop when the given session's episode ends. */
+    end_of_episode: z.boolean().optional(),
+    session: z.string().optional(),
+    cancel: z.boolean().optional(),
+  }),
+  /** Phase 3: open a site's search (or home page when query is empty) in the default browser. */
+  z.object({ t: z.literal('open'), site: z.enum(['netflix', 'youtube', 'prime', 'hotstar']), query: z.string().optional() }),
 ]);
 export type ClientMsg = z.infer<typeof ClientMsg>;
 
 // Agent -> phone.
 export const HostMsg = z.discriminatedUnion('t', [
-  z.object({ t: z.literal('welcome'), token: z.string(), host: z.string(), os: z.string(), v: z.number() }),
+  z.object({
+    t: z.literal('welcome'),
+    token: z.string(),
+    host: z.string(),
+    os: z.string(),
+    v: z.number(),
+    /** MAC addresses for Wake-on-LAN, "aa:bb:cc:dd:ee:ff". */
+    macs: z.array(z.string()).optional(),
+    /** Optional agent features: volume, sleep, open, trackpad. */
+    features: z.array(z.string()).optional(),
+  }),
   z.object({ t: z.literal('state'), sessions: z.array(SessionState) }),
   z.object({ t: z.literal('error'), msg: z.string(), code: z.string().optional() }),
   z.object({ t: z.literal('pong') }),
+  /** System volume, sent on connect and after every change. */
+  z.object({ t: z.literal('volume'), level: z.number(), muted: z.boolean() }),
+  /** Sleep timer state; ends_at null = no timer. */
+  z.object({
+    t: z.literal('sleep'),
+    ends_at: z.number().nullable(),
+    end_of_episode: z.boolean().optional(),
+  }),
+  /** Whether the browser extension is connected to the agent. */
+  z.object({ t: z.literal('extension'), connected: z.boolean(), browser: z.string().optional() }),
 ]);
 export type HostMsg = z.infer<typeof HostMsg>;
 
@@ -105,6 +170,7 @@ export const AgentToExtension = z.discriminatedUnion('t', [
     session: z.string(),
     action: MediaAction,
     pos_ms: z.number().nullable().optional(),
+    value: z.union([z.number(), z.string()]).nullable().optional(),
   }),
   /** Make this tab the active one in a focused window (before a fullscreen key press). */
   z.object({ t: z.literal('focus'), session: z.string() }),
@@ -118,6 +184,12 @@ export interface PairingLink {
   pin: string;
   /** SHA-256 of the agent's certificate, lowercase hex. */
   fp: string;
+}
+
+/** Short code both sides show so a person can confirm the certificate: first 8 hex of fp, "7F3A-91C2". */
+export function matchCode(fp: string): string {
+  const h = fp.replace(/[^0-9a-f]/gi, '').slice(0, 8).toUpperCase();
+  return h.length === 8 ? `${h.slice(0, 4)}-${h.slice(4)}` : '';
 }
 
 export function parsePairingLink(url: string): PairingLink | null {
