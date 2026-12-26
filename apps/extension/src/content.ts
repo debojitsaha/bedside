@@ -6,6 +6,16 @@ import { findButton, siteFor } from './sites';
 const site = siteFor(location.hostname);
 let video: HTMLVideoElement | null = null;
 let last = '';
+/** Netflix only shows the title while its controls are up, so remember it per page. */
+let pageTitle = { path: '', text: '' };
+
+function titleFromPage(): string {
+  if (!site?.titleSelector) return '';
+  const el = document.querySelector(site.titleSelector);
+  const text = el ? [...el.querySelectorAll('h4, span')].map((e) => e.textContent?.trim()).filter(Boolean).join(' · ') || el.textContent?.trim() || '' : '';
+  if (text) pageTitle = { path: location.pathname, text };
+  return pageTitle.path === location.pathname ? pageTitle.text : '';
+}
 
 /** The video that matters: the largest one, preferring one that plays. */
 function pickVideo(): HTMLVideoElement | null {
@@ -24,11 +34,12 @@ function snapshot(): Omit<SessionState, 'id'> | null {
   const v = video;
   if (!v || !site) return null;
   const meta = navigator.mediaSession?.metadata;
-  const title = meta?.title || document.title.replace(/\s*[-|]\s*(Netflix|YouTube|Prime Video|JioHotstar).*$/i, '');
+  const title = titleFromPage() || meta?.title || document.title.replace(/\s*[-|]\s*(Netflix|YouTube|Prime Video|JioHotstar).*$/i, '');
   const caps = ['play_pause', 'seek'];
   if (findButton(site, 'skipIntro') || site.skipIntro) caps.push('skip_intro');
   if (findButton(site, 'nextEpisode') || site.nextEpisode) caps.push('next_episode', 'next');
-  if (site.subtitles) caps.push('subtitles');
+  if (site.subtitles || site.subtitlesInPage) caps.push('subtitles');
+  caps.push('fullscreen');
   return {
     source: 'browser',
     app: site.name,
@@ -92,7 +103,7 @@ chrome.runtime.onMessage.addListener((msg: { t: string; action: MediaAction; pos
       break;
     case 'seek_to':
       if (site?.seekInPage) {
-        reply({ ok: false, seekInPage: true });
+        reply({ ok: false, inPage: 'seek' });
         return;
       }
       if (v && msg.pos_ms != null) v.currentTime = msg.pos_ms / 1000;
@@ -105,6 +116,10 @@ chrome.runtime.onMessage.addListener((msg: { t: string; action: MediaAction; pos
       ok = click('nextEpisode');
       break;
     case 'toggle_subtitles':
+      if (site?.subtitlesInPage) {
+        reply({ ok: false, inPage: 'subtitles' });
+        return;
+      }
       ok = click('subtitles');
       break;
     default:

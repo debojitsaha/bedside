@@ -11,6 +11,10 @@ export interface SiteAdapter {
   subtitles?: string[];
   /** Netflix breaks if video.currentTime is set; it needs its own player API. */
   seekInPage?: boolean;
+  /** Subtitles go through the site's own player API, not a button. */
+  subtitlesInPage?: boolean;
+  /** Where the title is on the page, when document.title and Media Session don't have it. */
+  titleSelector?: string;
 }
 
 export const SITES: SiteAdapter[] = [
@@ -19,8 +23,9 @@ export const SITES: SiteAdapter[] = [
     matches: (h) => h.endsWith('netflix.com'),
     skipIntro: ['[data-uia="player-skip-intro"]', '[data-uia="player-skip-recap"]', '[data-uia="player-skip-preplay"]'],
     nextEpisode: ['[data-uia="next-episode-seamless-button"]', '[data-uia="control-next"]'],
-    subtitles: ['[data-uia="control-audio-subtitle"]'],
     seekInPage: true,
+    subtitlesInPage: true,
+    titleSelector: '[data-uia="video-title"]',
   },
   {
     name: 'YouTube',
