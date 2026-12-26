@@ -14,7 +14,7 @@ iPhone app ──wss (pinned TLS, LAN)──▶ desktop agent ──▶ OS media
 | Part | Path | Stack | State |
 | --- | --- | --- | --- |
 | Desktop agent | `apps/agent` | Rust, tray app, Bonjour, WSS with cert pinning | Builds and tests on Linux; Windows media module type-checks; CI builds macOS and Windows |
-| Phone app | `apps/mobile` | Expo SDK 58 + Expo Router, a Swift module for the pinned socket | Typechecks, JS bundle builds; needs a run on a real iPhone |
+| Phone app | `apps/mobile` | Expo SDK 58 + Expo Router, a native module (Swift and Kotlin) for the pinned socket | Typechecks, JS bundle builds; needs a run on a real phone |
 | Browser extension | `apps/extension` | MV3, TypeScript, esbuild | Typechecks and builds; site selectors need checking on the live sites |
 | Protocol | `packages/protocol` | zod schemas shared by phone and extension | See `docs/PROTOCOL.md` |
 
@@ -33,51 +33,68 @@ layer, the extension bridge and its own phone app. See `NOTICE`.
   swipe ← → to jump, ↑ ↓ for volume) with haptics.
 - **Theme:** System / Light / Dark in the phone app and the extension popup.
 
-Not yet: system volume as a slider, sleep timer, trackpad screen, Android, off-LAN relay, Live
-Activity. See the plan doc for phases.
+Not yet: system volume as a slider, sleep timer, trackpad screen, off-LAN relay, Live Activity. See the plan doc for phases.
 
-## Run it
+## Install on your devices
 
-### Agent
+Every desktop and Android file comes from the **build** workflow: Actions tab → **build** → **Run
+workflow**, then download the artifacts from the finished run (kept for 14 days).
 
-```sh
-# macOS only, once: build the Now Playing helper into vendor/
-scripts/fetch-mediaremote-adapter.sh
+### Windows PC
 
-cargo run -p bedside-agent             # tray app
-cargo run -p bedside-agent -- --headless   # terminal: prints the PIN, a QR code and what's playing
-```
+1. Download **bedside-windows**, unzip, run `bedside-agent.exe`. Windows SmartScreen warns because
+   it isn't signed: **More info → Run anyway**.
+2. A bed icon appears in the tray. Its menu has the PIN and **Show Pairing QR Code…**, and
+   **Start Automatically** keeps it running after a restart.
 
-macOS asks for Accessibility (keyboard keys, fullscreen, trackpad) and Local Network the first time.
-Ports: 47900 (phones), 127.0.0.1:47901 (extension bridge).
+### Mac
 
-### Browser extension (Chrome, Edge, Brave)
+1. Download **bedside-macos**, unzip, move `bedside.app` to Applications.
+2. It isn't notarized, so clear the download flag once, then open it:
+   `xattr -dr com.apple.quarantine /Applications/bedside.app`
+3. A bed icon appears in the menu bar. Allow **Accessibility** when asked (for keys like fullscreen
+   and volume) and **Local Network**.
 
-```sh
-pnpm install
-pnpm build:extension        # -> apps/extension/dist
-```
+### Browser extension (Chrome, Edge, Brave), on each computer
 
-1. Open `chrome://extensions`, turn on Developer mode, **Load unpacked** → `apps/extension/dist`.
-   The extension ID is fixed: `bealmpllgnaialbgagbpdhkheeanjifi`.
-2. Register the agent as its Native Messaging host, with the full path to the built agent:
-   - macOS/Linux: `scripts/install-native-host.sh "$PWD/target/debug/bedside-agent"`
-   - Windows: `powershell -ExecutionPolicy Bypass -File scripts\install-native-host.ps1 .\target\debug\bedside-agent.exe`
-3. The popup shows "Connected to the bedside agent" while the agent runs.
+1. Download **bedside-extension** and unzip it.
+2. Open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** → the unzipped folder.
+3. That's it: the desktop app registers itself with the browser when it starts. The extension popup
+   shows **Connected to the bedside agent** while the desktop app runs.
 
-### iPhone app (no App Store needed)
+### Android phone
 
-Needs a Mac with Xcode and your iPhone on a cable once.
+Download **bedside-android**, open `bedside-android.apk` on the phone and allow installing from
+this source. Scan the QR code from the desktop app's menu.
+
+### iPhone
+
+iOS only installs apps signed for your device, so this one step runs on your Mac (Xcode installed,
+signed in with your Apple ID under Xcode → Settings → Accounts; a free Apple ID works for 7 days at
+a time):
 
 ```sh
 pnpm install
 cd apps/mobile
-npx expo prebuild -p ios
-npx expo run:ios --device     # pick your iPhone; sign with your Apple ID in Xcode if asked
+npx expo run:ios --device     # plug in the iPhone, pick it from the list
 ```
 
-Then scan the QR code from the agent's tray menu (or with the Camera app: the `bedside://` link opens
-the app). A free Apple ID signs apps for 7 days; a paid developer account for a year.
+On the iPhone, trust your Apple ID once under Settings → General → VPN & Device Management, and turn
+on Developer Mode if iOS asks. Then scan the QR code, or point the Camera app at it: the
+`bedside://` link opens the app.
+
+### From source, for development
+
+```sh
+scripts/fetch-mediaremote-adapter.sh            # macOS only, once
+cargo run -p bedside-agent                      # tray app
+cargo run -p bedside-agent -- --headless        # terminal: PIN, QR code, live now-playing log
+pnpm install && pnpm build:extension            # -> apps/extension/dist
+cd apps/mobile && npx expo run:android          # or run:ios --device
+```
+
+Ports: 47900 (phones), 127.0.0.1:47901 (extension bridge). The extension ID is fixed:
+`bealmpllgnaialbgagbpdhkheeanjifi`.
 
 ## Risks to know
 
