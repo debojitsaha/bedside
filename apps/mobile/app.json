@@ -2,7 +2,7 @@
   "expo": {
     "name": "bedside",
     "slug": "bedside",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "scheme": "bedside",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -12,9 +12,14 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSLocalNetworkUsageDescription": "bedside finds and controls your computers on this Wi-Fi network.",
-        "NSBonjourServices": ["_bedside._tcp"],
-        "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true }
-      }
+        "NSBonjourServices": [
+          "_bedside._tcp"
+        ],
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.debojitsaha.bedside",
@@ -23,12 +28,18 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
-      }
+      },
+      "versionCode": 2
     },
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      ["expo-camera", { "cameraPermission": "bedside scans the pairing QR code shown on your computer." }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "bedside scans the pairing QR code shown on your computer."
+        }
+      ]
     ]
   }
 }
