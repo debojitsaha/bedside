@@ -1,6 +1,7 @@
 // Adapted from Remote Duo Host (https://github.com/iRunTech/remote-duo),
 // Copyright iRunTech, Apache License 2.0. Modified for bedside: updater,
-// codec, screen-recording and sign-in items removed; new icon.
+// codec, screen-recording and sign-in items removed; new menu, icon and
+// pairing page.
 
 //! Menu bar (macOS) / system tray (Windows, Linux) UI. The server runs on
 //! the tokio runtime; this owns the main thread's event loop.
@@ -12,10 +13,11 @@ use std::time::{Duration, Instant};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 use crate::permissions;
+use crate::protocol::match_code;
 use crate::server::{self, Host, HostEvent};
 
 enum UiEvent {
@@ -77,7 +79,7 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
             }
             Event::UserEvent(UiEvent::Host(e)) => {
                 if let Some(ui) = ui.as_mut() {
-                    ui.on_host_event(e);
+                    ui.on_host_event(e, &host);
                 }
             }
             Event::UserEvent(UiEvent::Menu(e)) => {
@@ -104,9 +106,14 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
 struct TrayUi {
     _tray: TrayIcon,
     menu: Menu,
+    address: MenuItem,
     accessibility: bool,
     allow_accessibility: MenuItem,
-    status: MenuItem,
+    /// Shown above the phone lines while something is wrong.
+    warning: MenuItem,
+    warning_shown: bool,
+    /// One line per connected phone, or "No phone connected".
+    phone_lines: Vec<MenuItem>,
     browser: MenuItem,
     show_qr: MenuItem,
     login: CheckMenuItem,
@@ -118,11 +125,16 @@ struct TrayUi {
 impl TrayUi {
     fn new(host: &Host) -> anyhow::Result<Self> {
         let auto_launch = login_item();
-        let title = MenuItem::new(format!("bedside · {}", host.name), false, None);
-        let pin = MenuItem::new(format!("Pairing PIN: {}", host.pairing.pin), false, None);
-        let show_qr = MenuItem::new("Show Pairing QR Code…", true, None);
-        let status = MenuItem::new("Starting…", false, None);
-        let browser = MenuItem::new("Browser extension: not connected", false, None);
+        let title = MenuItem::new(format!("Bedside · {}", host.name), false, None);
+        let address = MenuItem::new(address_text(host), false, None);
+        let pin = MenuItem::new(
+            format!("PIN {} · Match code {}", host.pairing.pin, match_code(&host.identity.fingerprint)),
+            false,
+            None,
+        );
+        let show_qr = MenuItem::new("Show Pairing Code…", true, None);
+        let warning = MenuItem::new("", false, None);
+        let browser = MenuItem::new(extension_text(false), false, None);
         let enabled = auto_launch.as_ref().is_some_and(|a| a.is_enabled().unwrap_or(false));
         if enabled && let Some(auto) = &auto_launch {
             // Rewrite it so it points at this copy, in case the app moved.
@@ -131,15 +143,15 @@ impl TrayUi {
         let login = CheckMenuItem::new("Start Automatically", auto_launch.is_some(), enabled, None);
         let version = MenuItem::new(concat!("Version ", env!("CARGO_PKG_VERSION")), false, None);
         let allow_accessibility = MenuItem::new("⚠︎ Allow Accessibility (keyboard and trackpad)…", true, None);
-        let quit = MenuItem::new("Quit bedside", true, None);
+        let quit = MenuItem::new("Quit Bedside", true, None);
 
         let menu = Menu::new();
         menu.append_items(&[
             &title,
+            &address,
             &pin,
             &show_qr,
             &PredefinedMenuItem::separator(),
-            &status,
             &browser,
             &PredefinedMenuItem::separator(),
             &login,
@@ -149,7 +161,7 @@ impl TrayUi {
         ])?;
 
         let builder =
-            TrayIconBuilder::new().with_menu(Box::new(menu.clone())).with_tooltip(format!("bedside · {}", host.name));
+            TrayIconBuilder::new().with_menu(Box::new(menu.clone())).with_tooltip(format!("Bedside · {}", host.name));
         // macOS tints a template icon to match the menu bar.
         #[cfg(target_os = "macos")]
         let builder = builder.with_icon_templated(icon());
@@ -160,9 +172,12 @@ impl TrayUi {
         let mut ui = Self {
             _tray: tray,
             menu,
+            address,
             accessibility: true,
             allow_accessibility,
-            status,
+            warning,
+            warning_shown: false,
+            phone_lines: Vec::new(),
             browser,
             show_qr,
             login,
@@ -170,37 +185,68 @@ impl TrayUi {
             auto_launch,
             devices: BTreeSet::new(),
         };
+        ui.refresh_phones();
         ui.refresh_permissions();
         Ok(ui)
     }
 
-    fn on_host_event(&mut self, e: HostEvent) {
+    fn on_host_event(&mut self, e: HostEvent, host: &Host) {
         match e {
-            HostEvent::Listening => {}
+            HostEvent::Listening => {
+                // The network may have changed while the port was busy.
+                self.address.set_text(address_text(host));
+                self.set_warning(None);
+            }
             HostEvent::Connected(d) => {
                 self.devices.insert(d);
+                self.refresh_phones();
             }
             HostEvent::Disconnected(d) => {
                 self.devices.remove(&d);
+                self.refresh_phones();
             }
-            HostEvent::Extension(on) => {
-                self.browser.set_text(if on {
-                    "Browser extension: connected"
-                } else {
-                    "Browser extension: not connected"
-                });
-                return;
-            }
-            HostEvent::Failed(msg) => {
-                self.status.set_text(format!("⚠︎ {msg}"));
-                return;
-            }
+            HostEvent::Extension(on) => self.browser.set_text(extension_text(on)),
+            HostEvent::Failed(msg) => self.set_warning(Some(&msg)),
         }
-        self.status.set_text(if self.devices.is_empty() {
-            "No phones connected".to_string()
+    }
+
+    fn position(&self, id: &MenuId) -> Option<usize> {
+        self.menu.items().iter().position(|i| i.id() == id)
+    }
+
+    /// Rewrites the phone lines, which sit just above the extension line.
+    fn refresh_phones(&mut self) {
+        for line in self.phone_lines.drain(..) {
+            let _ = self.menu.remove(&line);
+        }
+        self.phone_lines = if self.devices.is_empty() {
+            vec![MenuItem::new("No phone connected", false, None)]
         } else {
-            format!("Connected: {}", self.devices.iter().cloned().collect::<Vec<_>>().join(", "))
-        });
+            self.devices.iter().map(|d| MenuItem::new(format!("● {d} connected"), false, None)).collect()
+        };
+        let Some(at) = self.position(self.browser.id()) else { return };
+        for (i, line) in self.phone_lines.iter().enumerate() {
+            let _ = self.menu.insert(line, at + i);
+        }
+    }
+
+    fn set_warning(&mut self, msg: Option<&str>) {
+        match msg {
+            Some(msg) => {
+                self.warning.set_text(format!("⚠︎ {msg}"));
+                if !self.warning_shown
+                    && let Some(at) = self.phone_lines.first().and_then(|l| self.position(l.id()))
+                {
+                    let _ = self.menu.insert(&self.warning, at);
+                    self.warning_shown = true;
+                }
+            }
+            None if self.warning_shown => {
+                let _ = self.menu.remove(&self.warning);
+                self.warning_shown = false;
+            }
+            None => {}
+        }
     }
 
     fn toggle_login(&mut self) {
@@ -214,7 +260,7 @@ impl TrayUi {
         }
     }
 
-    /// Shows the "Allow Accessibility" item under the title while it's missing.
+    /// Shows the "Allow Accessibility" item under the extension line while it's missing.
     fn refresh_permissions(&mut self) {
         let now = permissions::accessibility();
         if now == self.accessibility {
@@ -222,11 +268,19 @@ impl TrayUi {
         }
         if now {
             let _ = self.menu.remove(&self.allow_accessibility);
-        } else {
-            let _ = self.menu.insert(&self.allow_accessibility, 1);
+        } else if let Some(at) = self.position(self.browser.id()) {
+            let _ = self.menu.insert(&self.allow_accessibility, at + 1);
         }
         self.accessibility = now;
     }
+}
+
+fn address_text(host: &Host) -> String {
+    format!("Address {}", host.address().unwrap_or_else(|| "not on a network".into()))
+}
+
+fn extension_text(connected: bool) -> &'static str {
+    if connected { "● Browser extension connected" } else { "○ Browser extension not connected" }
 }
 
 fn login_item() -> Option<AutoLaunch> {
@@ -234,34 +288,18 @@ fn login_item() -> Option<AutoLaunch> {
     AutoLaunchBuilder::new().set_app_name("bedside").set_app_path(&exe.to_string_lossy()).build().ok()
 }
 
-/// Write a page with a big QR code and open it in the default browser.
+const LOGO_SVG: &str = include_str!("../../../assets/brand/logo.svg");
+
+/// Write the pairing page (QR code, address, PIN, match code) and open it in
+/// the default browser.
 fn show_pairing_page(host: &Host) {
-    let Some(url) = host.pairing_url() else {
+    let (Some(url), Some(address)) = (host.pairing_url(), host.address()) else {
         eprintln!("no network address to pair with");
         return;
     };
     let Ok(code) = qrcode::QrCode::new(url.as_bytes()) else { return };
-    let svg = code.render::<qrcode::render::svg::Color>().min_dimensions(320, 320).quiet_zone(true).build();
-    let name = html_escape(&host.name);
-    let page = format!(
-        r#"<!doctype html><meta charset="utf-8"><title>Pair with bedside</title>
-<style>
-  body {{ font: 16px -apple-system, system-ui, sans-serif; background: #0b0b0f; color: #eee;
-         display: grid; place-items: center; min-height: 100vh; margin: 0; }}
-  main {{ text-align: center; }}
-  .qr {{ background: #fff; padding: 20px; border-radius: 20px; display: inline-block; }}
-  .qr svg {{ display: block; width: 320px; height: 320px; }}
-  .pin {{ font: 600 34px ui-monospace, monospace; letter-spacing: .15em; margin: 8px 0 0; }}
-  p {{ color: #aaa; }}
-</style>
-<main>
-  <h1>Pair with {name}</h1>
-  <div class="qr">{svg}</div>
-  <p>Scan with the bedside app, or enter this PIN:</p>
-  <div class="pin">{pin}</div>
-</main>"#,
-        pin = host.pairing.pin,
-    );
+    let svg = code.render::<qrcode::render::svg::Color>().min_dimensions(240, 240).quiet_zone(false).build();
+    let page = pairing_page(&host.name, &svg, &address, &host.pairing.pin, &match_code(&host.identity.fingerprint));
     let path = std::env::temp_dir().join("bedside-pair.html");
     if let Err(e) = std::fs::write(&path, page) {
         eprintln!("couldn't write pairing page: {e}");
@@ -272,13 +310,112 @@ fn show_pairing_page(host: &Host) {
     }
 }
 
-fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+/// Midnight Grape dark, the app's default theme.
+fn pairing_page(name: &str, qr_svg: &str, address: &str, pin: &str, matching: &str) -> String {
+    format!(
+        r#"<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair with Bedside</title>
+<style>
+  :root {{ --bg: #0F0B1E; --card: #2A1F4A; --fg: #F2EEFF; --accent: #7C5CFF; --muted: #9793A5; --line: #2F2B3E; }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
+         font: 500 14px/1.45 "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+         -webkit-font-smoothing: antialiased; }}
+  main {{ width: min(460px, calc(100vw - 36px)); padding: 32px 0; text-align: center; }}
+  .logo {{ width: 56px; height: 56px; color: var(--accent); display: block; margin: 0 auto 16px; }}
+  .logo svg {{ width: 100%; height: 100%; display: block; }}
+  h1 {{ font-size: 28px; font-weight: 800; letter-spacing: -0.01em; margin: 0; }}
+  .lead {{ color: var(--muted); margin: 6px 0 20px; }}
+  .card {{ background: var(--card); border-radius: 28px; padding: 18px; }}
+  .qr {{ background: #fff; border-radius: 22px; padding: 18px; display: inline-block; }}
+  .qr svg {{ display: block; width: 240px; height: 240px; }}
+  .hint {{ color: var(--muted); font-size: 13px; margin: 14px 4px 2px; }}
+  .facts {{ display: grid; grid-template-columns: 1.3fr 1fr 1.3fr; gap: 12px; margin-top: 12px; }}
+  .fact {{ background: var(--card); border-radius: 24px; padding: 14px 12px; text-align: left; min-width: 0; }}
+  .label {{ color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }}
+  .value {{ font-size: 16px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }}
+  .value.big {{ font-size: 18px; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; }}
+  .note {{ color: var(--muted); font-size: 12px; margin-top: 16px; }}
+</style>
+<main>
+  <div class="logo">{logo}</div>
+  <h1>Pair with Bedside</h1>
+  <p class="lead">Scan this with the Bedside app on your phone to control {name}.</p>
+  <div class="card">
+    <div class="qr">{qr_svg}</div>
+    <p class="hint">No camera? Tap “Type it instead” and enter these.</p>
+  </div>
+  <div class="facts">
+    <div class="fact"><div class="label">Address</div><div class="value">{address}</div></div>
+    <div class="fact"><div class="label">PIN</div><div class="value big">{pin}</div></div>
+    <div class="fact"><div class="label">Match</div><div class="value big">{matching}</div></div>
+  </div>
+  <p class="note">Your phone shows the same match code when it's talking to this computer.</p>
+</main>
+</html>"#,
+        logo = LOGO_SVG.trim(),
+        name = html_escape(name),
+        address = html_escape(address),
+    )
 }
 
-/// A bed drawn in code: headboard, mattress, pillow. Black-on-transparent so
-/// macOS can tint it as a template image; other platforms get indigo.
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+/// The logo as a template image: black + alpha, 18 pt @2x.
+#[cfg(not(windows))]
+const TRAY_PNG: &[u8] = include_bytes!("../assets/tray-template.png");
+/// The logo in the accent colour, 16 to 256 px.
+#[cfg(windows)]
+const TRAY_ICO: &[u8] = include_bytes!("../assets/tray.ico");
+
+/// macOS gets the template (it tints it for the menu bar), Linux the same
+/// shape in the accent colour, Windows the colour ICO at the tray's size.
+#[cfg(not(windows))]
 fn icon() -> Icon {
+    let Some((mut rgba, w, h)) = decode_png(TRAY_PNG) else { return drawn_icon() };
+    if !cfg!(target_os = "macos") {
+        for px in rgba.as_chunks_mut::<4>().0 {
+            px[..3].copy_from_slice(&[0x7c, 0x5c, 0xff]);
+        }
+    }
+    Icon::from_rgba(rgba, w, h).unwrap_or_else(|_| drawn_icon())
+}
+
+#[cfg(windows)]
+fn icon() -> Icon {
+    use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+    // Windows loads icons from files, so the embedded one is written out first.
+    let path = std::env::temp_dir().join("bedside-tray.ico");
+    let size = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32;
+    std::fs::write(&path, TRAY_ICO)
+        .ok()
+        .and_then(|_| Icon::from_path(&path, Some((size, size))).ok())
+        .unwrap_or_else(drawn_icon)
+}
+
+/// RGBA pixels, width and height of an 8-bit RGBA or grey + alpha PNG.
+#[cfg(not(windows))]
+fn decode_png(bytes: &[u8]) -> Option<(Vec<u8>, u32, u32)> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buf).ok()?;
+    buf.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buf,
+        png::ColorType::GrayscaleAlpha => buf.as_chunks::<2>().0.iter().flat_map(|&[g, a]| [g, g, g, a]).collect(),
+        _ => return None,
+    };
+    Some((rgba, info.width, info.height))
+}
+
+/// Fallback if the logo can't be loaded: a bed drawn in code. Black on
+/// transparent for macOS's template, indigo elsewhere.
+fn drawn_icon() -> Icon {
     const S: usize = 44;
     const LINES: [((f32, f32), (f32, f32)); 6] = [
         ((6.0, 10.0), (6.0, 36.0)),   // headboard
@@ -308,4 +445,29 @@ fn distance_to_segment((px, py): (f32, f32), (ax, ay): (f32, f32), (bx, by): (f3
     let (dx, dy) = (bx - ax, by - ay);
     let t = (((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
     (px - ax - t * dx).hypot(py - ay - t * dy)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tray_logo_decodes() {
+        #[cfg(not(windows))]
+        {
+            let (rgba, w, h) = decode_png(TRAY_PNG).unwrap();
+            assert_eq!((w, h), (36, 36));
+            assert_eq!(rgba.len(), 36 * 36 * 4);
+            assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        }
+    }
+
+    #[test]
+    fn pairing_page_shows_the_codes() {
+        let page = pairing_page("Debo's <Mac>", "<svg></svg>", "192.168.1.5", "123456", "7F3A-91C2");
+        assert!(page.contains("Pair with Bedside"));
+        assert!(page.contains("Debo's &lt;Mac&gt;"));
+        assert!(page.contains(">123456<") && page.contains(">7F3A-91C2<") && page.contains(">192.168.1.5<"));
+        assert!(page.contains("viewBox=\"0 0 512 512\""));
+    }
 }

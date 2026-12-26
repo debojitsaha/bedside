@@ -129,7 +129,12 @@ impl Injector {
                 res?;
             }
             // Not input: the server handles these itself.
-            ClientMsg::Hello { .. } | ClientMsg::Ping | ClientMsg::Media { .. } => {}
+            ClientMsg::Hello { .. }
+            | ClientMsg::Ping
+            | ClientMsg::Media { .. }
+            | ClientMsg::Volume { .. }
+            | ClientMsg::Sleep { .. }
+            | ClientMsg::Open { .. } => {}
         }
         Ok(())
     }

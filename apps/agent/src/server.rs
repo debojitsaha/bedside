@@ -20,9 +20,11 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::identity::Identity;
 use crate::input::{self, InputTx};
-use crate::media::Media;
+use crate::media::{ExtensionStatus, Media};
 use crate::pairing::Pairing;
 use crate::protocol::{ClientMsg, HostMsg, MediaAction, PROTOCOL_VERSION};
+use crate::sleep::{Plan, SleepTimer, VolumeState};
+use crate::volume::{self, Volume};
 
 pub const SERVICE_TYPE: &str = "_bedside._tcp.local.";
 const DEFAULT_PORT: u16 = 47900;
@@ -58,6 +60,9 @@ pub struct Host {
     pub pairing: Pairing,
     pub identity: Identity,
     pub media: Arc<Media>,
+    /// The last volume we read or set, shared by every connection.
+    volume: VolumeState,
+    sleep: Arc<SleepTimer>,
     input: InputTx,
     mdns: Mutex<Option<ServiceDaemon>>,
     /// Devices connected right now (see `admit`).
@@ -80,12 +85,16 @@ struct Control {
 impl Host {
     pub fn new() -> anyhow::Result<Self> {
         let port = std::env::var("BEDSIDE_PORT").ok().and_then(|p| p.parse().ok()).unwrap_or(DEFAULT_PORT);
+        let media = Media::start();
+        let volume: VolumeState = Arc::new(tokio::sync::watch::channel(None).0);
         Ok(Self {
             name: display_name(),
             port,
             pairing: Pairing::load(),
             identity: Identity::load_or_create()?,
-            media: Media::start(),
+            sleep: SleepTimer::new(media.clone(), volume.clone()),
+            media,
+            volume,
             input: input::spawn()?,
             mdns: Mutex::new(None),
             controls: Mutex::new(Vec::new()),
@@ -116,6 +125,13 @@ impl Host {
 
     fn release(&self, id: u64) {
         self.controls.lock().unwrap().retain(|c| c.id != id);
+    }
+
+    /// "Address" as the phone's "Type it instead" screen wants it: the LAN IP,
+    /// with the port only when it isn't the default.
+    pub fn address(&self) -> Option<String> {
+        let ip = lan_ip()?;
+        Some(if self.port == DEFAULT_PORT { ip.to_string() } else { format!("{ip}:{}", self.port) })
     }
 
     /// The link the phone's camera opens to pair: bedside://pair?...
@@ -161,9 +177,10 @@ pub async fn run(host: Arc<Host>, events: Events) {
         let (host, events) = (host.clone(), events.clone());
         tokio::spawn(async move {
             let _ = stream.set_nodelay(true);
+            let local_ip = stream.local_addr().ok().map(|a| a.ip());
             // Plain TCP probes (the phone resolving our address) never finish a handshake.
             let Ok(stream) = host.identity.acceptor.accept(stream).await else { return };
-            if let Err(e) = serve(stream, addr, &host, &events).await {
+            if let Err(e) = serve(stream, addr, local_ip, &host, &events).await {
                 eprintln!("{addr}: {e}");
             }
         });
@@ -179,7 +196,7 @@ async fn listen(port: u16, events: &Events) -> TcpListener {
             Ok(l) => return l,
             Err(e) => {
                 let msg = if e.kind() == std::io::ErrorKind::AddrInUse {
-                    format!("Port {port} is in use (is bedside already running?), retrying…")
+                    format!("Port {port} is in use (is Bedside already running?), retrying…")
                 } else {
                     format!("can't listen on port {port}: {e}, retrying…")
                 };
@@ -229,6 +246,10 @@ fn advertise(host_name: &str, port: u16, fingerprint: &str) -> anyhow::Result<Se
     }
     // mDNS host labels can't contain dots or spaces.
     let label: String = host_name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    let os = match std::env::consts::OS {
+        "macos" => "mac",
+        other => other,
+    };
     let ip = lan.map(|ip| ip.to_string()).unwrap_or_default();
     let port_s = port.to_string();
     let v = PROTOCOL_VERSION.to_string();
@@ -239,7 +260,8 @@ fn advertise(host_name: &str, port: u16, fingerprint: &str) -> anyhow::Result<Se
         "",
         port,
         &[
-            ("os", std::env::consts::OS),
+            ("os", os),
+            ("name", host_name),
             ("v", v.as_str()),
             ("ip", ip.as_str()),
             ("port", port_s.as_str()),
@@ -251,7 +273,22 @@ fn advertise(host_name: &str, port: u16, fingerprint: &str) -> anyhow::Result<Se
     Ok(mdns)
 }
 
-async fn serve<S>(stream: S, addr: SocketAddr, host: &Host, events: &Events) -> anyhow::Result<()>
+/// Optional features this agent offers, listed in `welcome`.
+fn features() -> Vec<&'static str> {
+    let mut f = vec!["sleep", "open", "trackpad"];
+    if volume::SUPPORTED {
+        f.insert(0, "volume");
+    }
+    f
+}
+
+async fn serve<S>(
+    stream: S,
+    addr: SocketAddr,
+    local_ip: Option<std::net::IpAddr>,
+    host: &Host,
+    events: &Events,
+) -> anyhow::Result<()>
 where
     S: AsyncRead + AsyncWrite + Unpin,
 {
@@ -268,11 +305,14 @@ where
                         tx.send(text(&HostMsg::Error { msg: msg.into(), code: Some("busy") })).await?;
                         return Ok(());
                     };
+                    let macs = tokio::task::spawn_blocking(move || crate::macs::for_ip(local_ip)).await.unwrap_or_default();
                     tx.send(text(&HostMsg::Welcome {
                         token,
                         host: host.name.clone(),
                         os: std::env::consts::OS,
                         v: PROTOCOL_VERSION,
+                        macs: (!macs.is_empty()).then_some(macs),
+                        features: Some(features()),
                     }))
                     .await?;
                     (name, conn, kick)
@@ -302,14 +342,35 @@ fn text(m: &HostMsg) -> Message {
     Message::Text(serde_json::to_string(m).unwrap().into())
 }
 
+fn extension_msg(e: &ExtensionStatus) -> HostMsg {
+    HostMsg::Extension { connected: e.connected, browser: e.browser.clone() }
+}
+
+fn volume_msg(v: Volume) -> HostMsg {
+    HostMsg::Volume { level: v.level, muted: v.muted }
+}
+
 async fn control_loop<Tx, Rx>(tx: &mut Tx, rx: &mut Rx, host: &Host) -> anyhow::Result<()>
 where
     Tx: SinkExt<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
     Rx: StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
     let mut state = host.media.subscribe();
+    let mut extension = host.media.extension_status();
+    let mut sleep = host.sleep.subscribe();
+    let mut vol = host.volume.subscribe();
     let sessions = state.borrow_and_update().clone();
     tx.send(text(&HostMsg::State { sessions })).await?;
+    let ext = extension_msg(&extension.borrow_and_update());
+    tx.send(text(&ext)).await?;
+    let sleeping = sleep.borrow_and_update().msg();
+    tx.send(text(&sleeping)).await?;
+    // Someone may have changed it on the computer since; the watch sends it below.
+    vol.borrow_and_update();
+    if let Ok(Ok(v)) = tokio::task::spawn_blocking(volume::read).await {
+        host.volume.send_replace(Some(v));
+    }
+    let mut told_accessibility = false;
     let mut deadline = tokio::time::Instant::now() + SILENCE;
     loop {
         tokio::select! {
@@ -317,6 +378,20 @@ where
                 if changed.is_err() { break }
                 let sessions = state.borrow_and_update().clone();
                 tx.send(text(&HostMsg::State { sessions })).await?;
+            }
+            Ok(()) = extension.changed() => {
+                let msg = extension_msg(&extension.borrow_and_update());
+                tx.send(text(&msg)).await?;
+            }
+            Ok(()) = sleep.changed() => {
+                let msg = sleep.borrow_and_update().msg();
+                tx.send(text(&msg)).await?;
+            }
+            Ok(()) = vol.changed() => {
+                let v = *vol.borrow_and_update();
+                if let Some(v) = v {
+                    tx.send(text(&volume_msg(v))).await?;
+                }
             }
             msg = next_msg(rx) => {
                 deadline = tokio::time::Instant::now() + SILENCE;
@@ -337,12 +412,55 @@ where
                             }
                         }
                     }
-                    ClientMsg::Media { session, action, pos_ms, delta_ms } => {
-                        if let Err(e) = host.media.command(&session, action, pos_ms, delta_ms) {
+                    ClientMsg::Media { session, action, pos_ms, delta_ms, value } => {
+                        if let Err(e) = host.media.command(&session, action, pos_ms, delta_ms, value) {
                             tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("media") })).await?;
                         }
                     }
-                    other => host.input.send(other)?,
+                    ClientMsg::Volume { action, level } => {
+                        // Every connection, this one included, hears the new level through `vol`.
+                        match tokio::task::spawn_blocking(move || volume::change(action, level)).await? {
+                            Ok(v) => {
+                                host.volume.send_replace(Some(v));
+                            }
+                            Err(e) => {
+                                tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("volume") })).await?;
+                            }
+                        }
+                    }
+                    ClientMsg::Sleep { minutes, end_of_episode, session, cancel } => {
+                        let result = if cancel == Some(true) {
+                            host.sleep.cancel();
+                            Ok(())
+                        } else if end_of_episode == Some(true) {
+                            host.sleep.start(Plan::EndOfEpisode(session))
+                        } else if let Some(m) = minutes {
+                            host.sleep.start(Plan::Minutes(m))
+                        } else {
+                            Err(anyhow::anyhow!("Pick how long the sleep timer should run."))
+                        };
+                        if let Err(e) = result {
+                            tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("sleep") })).await?;
+                        }
+                    }
+                    ClientMsg::Open { site, query } => {
+                        let url = crate::open::url(site, query.as_deref());
+                        if let Err(e) = tokio::task::spawn_blocking(move || crate::open::in_browser(&url)).await? {
+                            tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("open") })).await?;
+                        }
+                    }
+                    // Trackpad and keyboard.
+                    other => {
+                        if !told_accessibility && !crate::permissions::accessibility() {
+                            told_accessibility = true;
+                            let msg = format!(
+                                "To use the trackpad and keyboard, allow Bedside in System Settings › Privacy & Security › Accessibility on {}.",
+                                host.name
+                            );
+                            tx.send(text(&HostMsg::Error { msg, code: Some("accessibility") })).await?;
+                        }
+                        host.input.send(other)?;
+                    }
                 }
             }
             _ = tokio::time::sleep_until(deadline) => {

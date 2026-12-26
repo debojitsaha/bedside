@@ -57,8 +57,60 @@ pub enum ClientMsg {
         /// `seek_by`: relative jump, negative goes back.
         #[serde(default)]
         delta_ms: Option<i64>,
+        /// `set_speed` (number), `set_audio` and `play_item` (string id).
+        #[serde(default)]
+        value: Option<MediaValue>,
     },
     Ping,
+    /// System volume. `set` takes `level` 0..100.
+    Volume {
+        action: VolumeAction,
+        #[serde(default)]
+        level: Option<f64>,
+    },
+    /// Sleep timer: `minutes` from now, or `end_of_episode` of `session`, or `cancel`.
+    Sleep {
+        #[serde(default)]
+        minutes: Option<f64>,
+        #[serde(default)]
+        end_of_episode: Option<bool>,
+        #[serde(default)]
+        session: Option<String>,
+        #[serde(default)]
+        cancel: Option<bool>,
+    },
+    /// Open a site's search (its home page when `query` is empty) in the default browser.
+    Open {
+        site: Site,
+        #[serde(default)]
+        query: Option<String>,
+    },
+}
+
+/// The argument of a media action, passed through to the extension as is.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum MediaValue {
+    Number(f64),
+    Text(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VolumeAction {
+    Up,
+    Down,
+    Mute,
+    Set,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Site {
+    Netflix,
+    Youtube,
+    Prime,
+    Hotstar,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,6 +129,12 @@ pub enum MediaAction {
     ToggleSubtitles,
     /// Bring the player's app or tab to the front and toggle fullscreen.
     Fullscreen,
+    /// `value`: playback rate, e.g. 1.25.
+    SetSpeed,
+    /// `value`: an audio track id.
+    SetAudio,
+    /// `value`: an up next item id.
+    PlayItem,
 }
 
 impl MediaAction {
@@ -91,11 +149,14 @@ impl MediaAction {
             MediaAction::NextEpisode => "next_episode",
             MediaAction::ToggleSubtitles => "subtitles",
             MediaAction::Fullscreen => "fullscreen",
+            MediaAction::SetSpeed => "speed",
+            MediaAction::SetAudio => "audio",
+            MediaAction::PlayItem => "up_next",
         }
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum HostMsg {
     Welcome {
@@ -104,6 +165,12 @@ pub enum HostMsg {
         os: &'static str,
         /// Protocol version this agent speaks.
         v: u32,
+        /// MAC addresses for Wake-on-LAN, "aa:bb:cc:dd:ee:ff".
+        #[serde(skip_serializing_if = "Option::is_none")]
+        macs: Option<Vec<String>>,
+        /// Optional agent features: volume, sleep, open, trackpad.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        features: Option<Vec<&'static str>>,
     },
     /// Everything playing right now. Sent after `welcome` and on every change.
     /// Positions are as of `at` (epoch ms); phones extrapolate while `playing`.
@@ -116,9 +183,30 @@ pub enum HostMsg {
         code: Option<&'static str>,
     },
     Pong,
+    /// System volume, sent on connect and after every change.
+    Volume { level: u8, muted: bool },
+    /// Sleep timer state; `ends_at` (epoch ms) is null when no timer runs.
+    Sleep {
+        ends_at: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        end_of_episode: Option<bool>,
+    },
+    /// Whether the browser extension is connected to this agent.
+    Extension {
+        connected: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        browser: Option<String>,
+    },
 }
 
 pub const PROTOCOL_VERSION: u32 = 1;
+
+/// Short code both sides show so a person can confirm the certificate:
+/// the first 8 hex digits of its fingerprint, "7F3A-91C2".
+pub fn match_code(fp: &str) -> String {
+    let hex: String = fp.chars().filter(char::is_ascii_hexdigit).take(8).collect::<String>().to_ascii_uppercase();
+    if hex.len() == 8 { format!("{}-{}", &hex[..4], &hex[4..]) } else { String::new() }
+}
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -149,6 +237,64 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn match_code_matches_the_phone() {
+        assert_eq!(match_code("7f3a91c2deadbeef"), "7F3A-91C2");
+        assert_eq!(match_code("7F:3A:91:C2:00"), "7F3A-91C2");
+        assert_eq!(match_code("abc"), "");
+    }
+
+    #[test]
+    fn phase_2_and_3_frames_parse() {
+        let m: ClientMsg = serde_json::from_str(r#"{"t":"volume","action":"set","level":40}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Volume { action: VolumeAction::Set, level: Some(l) } if l == 40.0));
+        let m: ClientMsg = serde_json::from_str(r#"{"t":"volume","action":"mute"}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Volume { action: VolumeAction::Mute, level: None }));
+        let m: ClientMsg = serde_json::from_str(r#"{"t":"sleep","minutes":30}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Sleep { minutes: Some(30.0), end_of_episode: None, cancel: None, .. }));
+        let m: ClientMsg =
+            serde_json::from_str(r#"{"t":"sleep","end_of_episode":true,"session":"ext:4"}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Sleep { end_of_episode: Some(true), session: Some(ref s), .. } if s == "ext:4"));
+        let m: ClientMsg = serde_json::from_str(r#"{"t":"open","site":"youtube","query":"lofi"}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Open { site: Site::Youtube, query: Some(ref q) } if q == "lofi"));
+        let m: ClientMsg =
+            serde_json::from_str(r#"{"t":"media","session":"ext:1","action":"set_speed","value":1.25}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Media { action: MediaAction::SetSpeed, value: Some(MediaValue::Number(v)), .. } if v == 1.25));
+        let m: ClientMsg =
+            serde_json::from_str(r#"{"t":"media","session":"ext:1","action":"set_audio","value":"en"}"#).unwrap();
+        assert!(matches!(m, ClientMsg::Media { action: MediaAction::SetAudio, value: Some(MediaValue::Text(ref v)), .. } if v == "en"));
+    }
+
+    #[test]
+    fn new_host_frames_serialize_like_the_contract() {
+        let j = |m: HostMsg| serde_json::to_string(&m).unwrap();
+        assert_eq!(j(HostMsg::Volume { level: 50, muted: false }), r#"{"t":"volume","level":50,"muted":false}"#);
+        assert_eq!(j(HostMsg::Sleep { ends_at: None, end_of_episode: None }), r#"{"t":"sleep","ends_at":null}"#);
+        assert_eq!(
+            j(HostMsg::Sleep { ends_at: Some(5), end_of_episode: Some(true) }),
+            r#"{"t":"sleep","ends_at":5,"end_of_episode":true}"#
+        );
+        assert_eq!(
+            j(HostMsg::Extension { connected: true, browser: Some("Google Chrome".into()) }),
+            r#"{"t":"extension","connected":true,"browser":"Google Chrome"}"#
+        );
+        assert_eq!(j(HostMsg::Extension { connected: false, browser: None }), r#"{"t":"extension","connected":false}"#);
+        let welcome = j(HostMsg::Welcome {
+            token: "t".into(),
+            host: "h".into(),
+            os: "macos",
+            v: 1,
+            macs: Some(vec!["aa:bb:cc:dd:ee:ff".into()]),
+            features: Some(vec!["volume"]),
+        });
+        assert_eq!(
+            welcome,
+            r#"{"t":"welcome","token":"t","host":"h","os":"macos","v":1,"macs":["aa:bb:cc:dd:ee:ff"],"features":["volume"]}"#
+        );
+        let old = j(HostMsg::Welcome { token: "t".into(), host: "h".into(), os: "windows", v: 1, macs: None, features: None });
+        assert_eq!(old, r#"{"t":"welcome","token":"t","host":"h","os":"windows","v":1}"#);
     }
 
     #[test]

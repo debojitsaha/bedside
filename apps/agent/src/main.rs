@@ -11,14 +11,18 @@ mod identity;
 mod input;
 #[cfg(target_os = "macos")]
 mod mac_mouse;
+mod macs;
 mod media;
 mod native_host;
 mod native_registration;
+mod open;
 mod pairing;
 mod permissions;
 mod protocol;
 mod server;
+mod sleep;
 mod tray;
+mod volume;
 
 use std::sync::Arc;
 
@@ -50,7 +54,7 @@ fn main() -> anyhow::Result<()> {
 /// Ctrl+C to quit.
 fn run_headless(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<()> {
     attach_console();
-    println!("bedside agent {} \"{}\" on port {}", env!("CARGO_PKG_VERSION"), host.name, host.port);
+    println!("Bedside agent {} \"{}\" on port {}", env!("CARGO_PKG_VERSION"), host.name, host.port);
     print_pairing(&host);
     let events: Events = Arc::new(|e| println!("{e}"));
     let mut state = host.media.subscribe();
@@ -108,9 +112,13 @@ async fn terminated() {
     std::future::pending().await
 }
 
-/// Print the PIN and a QR code the bedside app can scan to pair instantly.
+/// Print the PIN and a QR code the Bedside app can scan to pair instantly.
 fn print_pairing(host: &Host) {
     println!("Pairing PIN: {}", host.pairing.pin);
+    println!("Match code: {}", protocol::match_code(&host.identity.fingerprint));
+    if let Some(address) = host.address() {
+        println!("Address: {address}");
+    }
     let Some(url) = host.pairing_url() else { return };
     if let Ok(code) = qrcode::QrCode::new(url.as_bytes()) {
         let qr = code
@@ -119,6 +127,6 @@ fn print_pairing(host: &Host) {
             .light_color(qrcode::render::unicode::Dense1x2::Dark)
             .quiet_zone(true)
             .build();
-        println!("\nScan with the bedside app to pair:\n{qr}");
+        println!("\nScan with the Bedside app to pair:\n{qr}");
     }
 }

@@ -9,7 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use tokio::sync::{mpsc, watch};
 
-use crate::protocol::MediaAction;
+use crate::protocol::{MediaAction, MediaValue};
 
 #[cfg(target_os = "macos")]
 mod macos;
@@ -37,8 +37,44 @@ pub struct SessionState {
     /// Epoch ms at which `pos_ms` was true.
     pub at: i64,
     /// Which actions work here: play_pause, next, prev, seek, skip_intro,
-    /// next_episode, subtitles.
+    /// next_episode, subtitles, fullscreen, speed, audio, up_next.
     pub caps: Vec<String>,
+    /// Site id from the extension: netflix, youtube, prime, hotstar, ...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    /// Playback rate, 1 = normal (cap `speed`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f64>,
+    /// Audio languages (cap `audio`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_tracks: Option<Vec<Track>>,
+    /// What plays next on this site (cap `up_next`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub up_next: Option<Vec<UpNextItem>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Track {
+    pub id: String,
+    pub label: String,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UpNextItem {
+    pub id: String,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artwork: Option<String>,
+}
+
+/// Whether the browser extension's bridge is connected, and its browser.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ExtensionStatus {
+    pub connected: bool,
+    pub browser: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +91,10 @@ impl SessionState {
         if self.dur_ms > 0 { pos.clamp(0, self.dur_ms) } else { pos.max(0) }
     }
 }
+
+/// Phones get artwork inside every `state` frame, so big images are left out.
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
+pub const MAX_ARTWORK_URL: usize = 200 * 1024;
 
 pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
@@ -78,6 +118,7 @@ pub struct Media {
     extension: Mutex<Option<mpsc::UnboundedSender<String>>>,
     /// The browser the extension runs in, as it reports itself.
     browser_app: Mutex<Option<String>>,
+    extension_status: watch::Sender<ExtensionStatus>,
 }
 
 /// Where a fullscreen key press has to land.
@@ -98,6 +139,7 @@ impl Media {
             os: Mutex::new(None),
             extension: Mutex::new(None),
             browser_app: Mutex::new(None),
+            extension_status: watch::channel(ExtensionStatus::default()).0,
         });
         let weak = Arc::downgrade(&media);
         let publish: Publish = Arc::new(move |sessions| {
@@ -122,20 +164,38 @@ impl Media {
         self.state.borrow().clone()
     }
 
+    /// Follows the extension connecting, disconnecting and naming its browser.
+    pub fn extension_status(&self) -> watch::Receiver<ExtensionStatus> {
+        self.extension_status.subscribe()
+    }
+
     /// The extension's bridge connected (or reconnected).
     pub fn attach_extension(&self, tx: mpsc::UnboundedSender<String>) {
         *self.extension.lock().unwrap() = Some(tx);
+        self.update_extension_status(true);
     }
 
     pub fn detach_extension(&self) {
         *self.extension.lock().unwrap() = None;
         self.set_browser(Vec::new());
+        self.update_extension_status(false);
     }
 
     pub fn set_browser_app(&self, app: Option<String>) {
         if app.is_some() {
             *self.browser_app.lock().unwrap() = app;
+            let connected = self.extension.lock().unwrap().is_some();
+            self.update_extension_status(connected);
         }
+    }
+
+    fn update_extension_status(&self, connected: bool) {
+        let status = ExtensionStatus { connected, browser: self.browser_app.lock().unwrap().clone() };
+        self.extension_status.send_if_modified(|current| {
+            let changed = *current != status;
+            *current = status;
+            changed
+        });
     }
 
     /// Get a session's player to the front of its window, ready for a key press.
@@ -185,6 +245,7 @@ impl Media {
         action: MediaAction,
         pos_ms: Option<i64>,
         delta_ms: Option<i64>,
+        value: Option<MediaValue>,
     ) -> anyhow::Result<()> {
         let current = self.snapshot().into_iter().find(|s| s.id == session);
         let Some(current) = current else { anyhow::bail!("no session {session}") };
@@ -216,6 +277,7 @@ impl Media {
                     "session": session.trim_start_matches("ext:"),
                     "action": action,
                     "pos_ms": pos_ms,
+                    "value": value,
                 });
                 tx.send(line.to_string()).map_err(|_| anyhow::anyhow!("the browser extension went away"))
             }
@@ -285,6 +347,10 @@ mod tests {
             playing,
             at: 0,
             caps: vec!["play_pause".into()],
+            site: None,
+            speed: None,
+            audio_tracks: None,
+            up_next: None,
         }
     }
 
@@ -309,6 +375,21 @@ mod tests {
         let merged = merge(vec![os], vec![tab]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].id, "ext:3");
+    }
+
+    #[test]
+    fn extension_session_keeps_phase_3_fields() {
+        let json = r#"{"id":"7","source":"browser","app":"YouTube","title":"t","pos_ms":0,"dur_ms":0,
+            "playing":true,"at":0,"caps":["speed","audio","up_next"],"site":"youtube","speed":1.5,
+            "audio_tracks":[{"id":"en","label":"English","active":true}],
+            "up_next":[{"id":"abc","title":"Next","artwork":"https://i.ytimg.com/vi/abc/hqdefault.jpg"}]}"#;
+        let s: SessionState = serde_json::from_str(json).unwrap();
+        assert_eq!(s.site.as_deref(), Some("youtube"));
+        assert_eq!(s.speed, Some(1.5));
+        assert_eq!(s.audio_tracks.as_ref().unwrap()[0].label, "English");
+        assert_eq!(s.up_next.as_ref().unwrap()[0].subtitle, None);
+        let out = serde_json::to_string(&s).unwrap();
+        assert!(out.contains(r#""site":"youtube""#) && !out.contains("subtitle"));
     }
 
     #[test]

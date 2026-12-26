@@ -156,7 +156,9 @@ fn to_session(s: &Map<String, Value>) -> Option<SessionState> {
         caps.push("seek".to_string());
     }
     let artwork = match (s.get("artworkData").and_then(Value::as_str), s.get("artworkMimeType").and_then(Value::as_str)) {
-        (Some(data), Some(mime)) => Some(format!("data:{mime};base64,{data}")),
+        (Some(data), Some(mime)) if data.len() + mime.len() + 13 <= super::MAX_ARTWORK_URL => {
+            Some(format!("data:{mime};base64,{data}"))
+        }
         _ => None,
     };
     let at_us = num("timestampEpochMicros");
@@ -172,6 +174,10 @@ fn to_session(s: &Map<String, Value>) -> Option<SessionState> {
         playing: s.get("playing").and_then(Value::as_bool).unwrap_or(false),
         at: if at_us > 0.0 { (at_us / 1000.0) as i64 } else { super::now_ms() },
         caps,
+        site: None,
+        speed: None,
+        audio_tracks: None,
+        up_next: None,
     })
 }
 
@@ -212,5 +218,18 @@ mod tests {
         assert_eq!(s.app, "Spotify");
         assert_eq!(s.pos_ms, 5000);
         assert_eq!(s.caps, ["play_pause", "next", "seek"]);
+        assert_eq!(s.artwork, None);
+    }
+
+    #[test]
+    fn artwork_becomes_a_data_url_unless_huge() {
+        let mut m = Map::new();
+        m.insert("title".into(), "t".into());
+        m.insert("bundleIdentifier".into(), "com.apple.Music".into());
+        m.insert("artworkMimeType".into(), "image/jpeg".into());
+        m.insert("artworkData".into(), "AAAA".into());
+        assert_eq!(to_session(&m).unwrap().artwork.as_deref(), Some("data:image/jpeg;base64,AAAA"));
+        m.insert("artworkData".into(), "A".repeat(super::super::MAX_ARTWORK_URL).into());
+        assert_eq!(to_session(&m).unwrap().artwork, None);
     }
 }

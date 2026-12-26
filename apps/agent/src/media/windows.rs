@@ -149,6 +149,10 @@ impl Poller {
                 playing,
                 at,
                 caps,
+                site: None,
+                speed: None,
+                audio_tracks: None,
+                up_next: None,
             });
         }
         if self.artwork.len() > 64 {
@@ -186,10 +190,12 @@ fn read_thumbnail(
 ) -> windows::core::Result<Option<String>> {
     let Ok(thumb) = props.Thumbnail() else { return Ok(None) };
     let stream = thumb.OpenReadAsync()?.join()?;
-    let size = stream.Size()? as u32;
-    if size == 0 || size > 2_000_000 {
+    let size = stream.Size()?;
+    // Base64 grows it by a third; keep the data URL under the cap.
+    if size == 0 || size as usize > super::MAX_ARTWORK_URL / 4 * 3 - 64 {
         return Ok(None);
     }
+    let size = size as u32;
     let mime = stream.ContentType().map(|m| m.to_string()).unwrap_or_default();
     let reader = DataReader::CreateDataReader(&stream)?;
     reader.LoadAsync(size)?.join()?;
