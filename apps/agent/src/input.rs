@@ -108,6 +108,12 @@ impl Injector {
             }
             ClientMsg::Text { s } => self.enigo.text(&s)?,
             ClientMsg::Key { k, mods } => {
+                // macOS ignores synthetic volume keys from background apps;
+                // its own volume setting always works.
+                #[cfg(target_os = "macos")]
+                if mods.is_empty() && mac_volume(&k) {
+                    return Ok(());
+                }
                 let Some(key) = named_key(&k) else {
                     eprintln!("unknown key: {k}");
                     return Ok(());
@@ -178,6 +184,22 @@ fn button(b: MouseButton) -> Button {
 }
 
 /// `cmd` is the platform's primary shortcut key: ⌘ on macOS, Ctrl elsewhere.
+/// Change the Mac's output volume in steps of 1/16, like the volume keys.
+/// Returns false for keys that aren't about volume.
+#[cfg(target_os = "macos")]
+fn mac_volume(k: &str) -> bool {
+    let script = match k {
+        "volume_up" => "set volume output volume ((output volume of (get volume settings)) + 6.25) without output muted",
+        "volume_down" => "set volume output volume ((output volume of (get volume settings)) - 6.25)",
+        "mute" => "set volume output muted (not (output muted of (get volume settings)))",
+        _ => return false,
+    };
+    if let Err(e) = std::process::Command::new("/usr/bin/osascript").args(["-e", script]).status() {
+        eprintln!("volume change failed: {e}");
+    }
+    true
+}
+
 fn modifier(m: &str) -> Option<Key> {
     Some(match m {
         "cmd" if cfg!(target_os = "macos") => Key::Meta,
