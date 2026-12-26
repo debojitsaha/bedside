@@ -12,6 +12,7 @@ mod input;
 mod mac_mouse;
 mod media;
 mod native_host;
+mod native_registration;
 mod pairing;
 mod permissions;
 mod protocol;
@@ -32,6 +33,9 @@ fn main() -> anyhow::Result<()> {
     // Chrome starts us like this for the extension (its origin is the next argument).
     if args.iter().any(|a| a == "--native-host" || a.starts_with("chrome-extension://")) {
         return native_host::run();
+    }
+    if let Err(e) = native_registration::ensure() {
+        eprintln!("couldn't register the browser bridge: {e:#}");
     }
     let host = Arc::new(Host::new()?);
     let runtime = tokio::runtime::Runtime::new()?;
