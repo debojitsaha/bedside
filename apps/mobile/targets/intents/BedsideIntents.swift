@@ -66,5 +66,4 @@ struct BedsideShortcuts: AppShortcutsProvider {
 }
 
 @main
-@available(iOS 18.0, *)
 struct BedsideIntentsExtension: AppIntentsExtension {}
