@@ -4,6 +4,8 @@
 // Selectors here are best-effort and need checking on the live sites.
 
 export interface SiteAdapter {
+  /** Short id sent as SessionState.site. */
+  id: string;
   name: string;
   matches(host: string): boolean;
   skipIntro?: string[];
@@ -15,10 +17,19 @@ export interface SiteAdapter {
   subtitlesInPage?: boolean;
   /** Where the title is on the page, when document.title and Media Session don't have it. */
   titleSelector?: string;
+  /** Where the page shows "Season 1, Ep. 3 Name" under the title. */
+  episodeSelector?: string;
+  /** Speed goes through the site's player API so its own menu stays in sync. */
+  speedInPage?: boolean;
+  /** Audio tracks (and, on Netflix, title metadata) come from the player API in the page's world. */
+  probeInPage?: boolean;
+  /** Whether the page title or player text may carry "S1:E3" (not on YouTube, where it's just a video title). */
+  episodic?: boolean;
 }
 
 export const SITES: SiteAdapter[] = [
   {
+    id: 'netflix',
     name: 'Netflix',
     matches: (h) => h.endsWith('netflix.com'),
     skipIntro: ['[data-uia="player-skip-intro"]', '[data-uia="player-skip-recap"]', '[data-uia="player-skip-preplay"]'],
@@ -26,25 +37,36 @@ export const SITES: SiteAdapter[] = [
     seekInPage: true,
     subtitlesInPage: true,
     titleSelector: '[data-uia="video-title"]',
+    probeInPage: true,
+    episodic: true,
   },
   {
+    id: 'youtube',
     name: 'YouTube',
     matches: (h) => h.endsWith('youtube.com'),
     skipIntro: ['.ytp-skip-ad-button', '.ytp-ad-skip-button-modern', '.ytp-ad-skip-button'],
     nextEpisode: ['.ytp-next-button'],
     subtitles: ['.ytp-subtitles-button'],
+    speedInPage: true,
+    probeInPage: true,
   },
   {
+    id: 'prime',
     name: 'Prime Video',
     matches: (h) => h.endsWith('primevideo.com') || /(^|\.)amazon\.(com|in)$/.test(h),
     skipIntro: ['.atvwebplayersdk-skipelement-button'],
     nextEpisode: ['.atvwebplayersdk-nextupcard-button'],
     subtitles: ['.atvwebplayersdk-subtitleaudiomenu-button'],
+    titleSelector: '.atvwebplayersdk-title-text',
+    episodeSelector: '.atvwebplayersdk-subtitle-text',
+    episodic: true,
   },
   {
+    id: 'hotstar',
     name: 'JioHotstar',
     matches: (h) => h.endsWith('hotstar.com') || h.endsWith('jiohotstar.com'),
     // No stable selectors known yet: the label fallback does the work.
+    episodic: true,
   },
 ];
 

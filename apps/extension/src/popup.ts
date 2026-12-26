@@ -21,7 +21,7 @@ async function main() {
   const { connected, error, sessions = [] } = await chrome.storage.session.get(['connected', 'error', 'sessions']);
   document.getElementById('dot')!.classList.toggle('on', !!connected);
   document.getElementById('status')!.textContent = connected
-    ? 'Connected to the bedside agent'
+    ? 'Connected to the Bedside agent'
     : `Agent not reachable${error ? `: ${error}` : ''}`;
   document.getElementById('sessions')!.textContent = (sessions as string[]).length
     ? (sessions as string[]).join(' · ')
