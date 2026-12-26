@@ -1,4 +1,7 @@
+// Everything the app remembers, in the keychain / keystore. The web build
+// (used only for screenshots) keeps it in localStorage instead.
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 export interface Computer {
   /** host:port */
@@ -10,48 +13,70 @@ export interface Computer {
   token?: string;
   /** Only until pairing succeeds. */
   pin?: string;
+  /** From welcome: "macos", "windows", ... */
+  os?: string;
+  /** From welcome, for Wake-on-LAN. */
+  macs?: string[];
 }
 
-export type ThemePref = 'system' | 'light' | 'dark';
+async function getItem(key: string): Promise<string | null> {
+  if (Platform.OS === 'web') return globalThis.localStorage?.getItem(key) ?? null;
+  return SecureStore.getItemAsync(key);
+}
+
+async function setItem(key: string, value: string | null): Promise<void> {
+  if (Platform.OS === 'web') {
+    if (value === null) globalThis.localStorage?.removeItem(key);
+    else globalThis.localStorage?.setItem(key, value);
+  } else if (value === null) await SecureStore.deleteItemAsync(key);
+  else await SecureStore.setItemAsync(key, value);
+}
 
 const COMPUTERS = 'bedside.computers';
 const ACTIVE = 'bedside.active';
 const OLD_COMPUTER = 'bedside.computer';
-const THEME = 'bedside.theme';
+const APPEARANCE = 'bedside.appearance';
+const SETTINGS = 'bedside.settings';
 
 /** Every computer this phone has paired with. A computer is known by its certificate fingerprint. */
 export async function loadComputers(): Promise<Computer[]> {
-  const raw = await SecureStore.getItemAsync(COMPUTERS);
+  const raw = await getItem(COMPUTERS);
   if (raw) return JSON.parse(raw) as Computer[];
   // Builds before 0.1.1 kept a single computer.
-  const old = await SecureStore.getItemAsync(OLD_COMPUTER);
+  const old = await getItem(OLD_COMPUTER);
   if (!old) return [];
   const list = [JSON.parse(old) as Computer];
   await saveComputers(list);
-  await SecureStore.setItemAsync(ACTIVE, list[0].fp);
-  await SecureStore.deleteItemAsync(OLD_COMPUTER);
+  await setItem(ACTIVE, list[0].fp);
+  await setItem(OLD_COMPUTER, null);
   return list;
 }
 
 export async function saveComputers(list: Computer[]): Promise<void> {
-  await SecureStore.setItemAsync(COMPUTERS, JSON.stringify(list));
+  await setItem(COMPUTERS, JSON.stringify(list));
 }
 
 /** Fingerprint of the computer the remote controls, or null when disconnected on purpose. */
 export async function loadActive(): Promise<string | null> {
-  return SecureStore.getItemAsync(ACTIVE);
+  return getItem(ACTIVE);
 }
 
 export async function saveActive(fp: string | null): Promise<void> {
-  if (fp) await SecureStore.setItemAsync(ACTIVE, fp);
-  else await SecureStore.deleteItemAsync(ACTIVE);
+  await setItem(ACTIVE, fp);
 }
 
-export async function loadTheme(): Promise<ThemePref> {
-  const t = await SecureStore.getItemAsync(THEME);
-  return t === 'light' || t === 'dark' ? t : 'system';
+/** A small JSON object stored under one key; unknown or broken values fall back to {}. */
+async function loadObject(key: string): Promise<Record<string, unknown>> {
+  try {
+    const raw = await getItem(key);
+    const v = raw ? JSON.parse(raw) : {};
+    return v && typeof v === 'object' ? v : {};
+  } catch {
+    return {};
+  }
 }
 
-export async function saveTheme(t: ThemePref): Promise<void> {
-  await SecureStore.setItemAsync(THEME, t);
-}
+export const loadAppearance = () => loadObject(APPEARANCE);
+export const saveAppearance = (v: object) => setItem(APPEARANCE, JSON.stringify(v));
+export const loadSettings = () => loadObject(SETTINGS);
+export const saveSettings = (v: object) => setItem(SETTINGS, JSON.stringify(v));

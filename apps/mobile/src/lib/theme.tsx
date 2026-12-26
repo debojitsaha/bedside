@@ -1,68 +1,121 @@
-// System / Light / Dark. "System" follows iOS; the other two override it
-// app-wide through Appearance, so native pieces (alerts, keyboards) match.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Appearance, useColorScheme } from 'react-native';
+// Appearance: theme (15 palettes), mode (System / Light / Dark) and icon set.
+// The palette reaches NativeWind as CSS variables set on <ThemeScope>, so
+// every className color follows it; useTheme() gives raw hex for SVG,
+// StatusBar and the like.
+import { vars } from 'nativewind';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Appearance, Platform, useColorScheme, View, type ViewProps } from 'react-native';
 
-import { loadTheme, saveTheme, type ThemePref } from './storage';
+import { demo } from './demo';
+import { loadAppearance, saveAppearance } from './storage';
+import { colorsFor, DEFAULT_THEME, isThemeName, themeFromSlug, triplet, type Colors, type Mode, type ThemeName } from './themes';
 
-export interface Palette {
-  bg: string;
-  card: string;
-  text: string;
-  secondary: string;
-  separator: string;
-  accent: string;
-  danger: string;
-  good: string;
+export type ModePref = 'system' | Mode;
+export type IconSet = 'material' | 'lucide';
+
+interface AppearancePrefs {
+  theme: ThemeName;
+  mode: ModePref;
+  icons: IconSet;
 }
 
-// iOS system colors.
-const light: Palette = {
-  bg: '#FFFFFF',
-  card: '#F2F2F7',
-  text: '#000000',
-  secondary: '#8E8E93',
-  separator: '#C6C6C8',
-  accent: '#007AFF',
-  danger: '#FF3B30',
-  good: '#34C759',
-};
-const dark: Palette = {
-  bg: '#000000',
-  card: '#1C1C1E',
-  text: '#FFFFFF',
-  secondary: '#8E8E93',
-  separator: '#38383A',
-  accent: '#0A84FF',
-  danger: '#FF453A',
-  good: '#30D158',
-};
+export interface Theme extends AppearancePrefs {
+  /** Saved preferences have loaded. */
+  ready: boolean;
+  /** The mode in effect, System resolved. */
+  scheme: Mode;
+  colors: Colors;
+  setTheme: (t: ThemeName) => void;
+  setMode: (m: ModePref) => void;
+  setIcons: (i: IconSet) => void;
+}
 
-const ThemeContext = createContext<{ pref: ThemePref; setPref: (t: ThemePref) => void }>({
-  pref: 'system',
-  setPref: () => {},
-});
+const DEFAULTS: AppearancePrefs = { theme: DEFAULT_THEME, mode: 'system', icons: 'material' };
+
+function parse(v: Record<string, unknown>): AppearancePrefs {
+  return {
+    theme: isThemeName(v.theme) ? v.theme : DEFAULTS.theme,
+    mode: v.mode === 'light' || v.mode === 'dark' || v.mode === 'system' ? v.mode : DEFAULTS.mode,
+    icons: v.icons === 'lucide' || v.icons === 'material' ? v.icons : DEFAULTS.icons,
+  };
+}
+
+function demoPrefs(): AppearancePrefs | null {
+  if (!demo) return null;
+  return parse({ theme: themeFromSlug(demo.theme), mode: demo.mode ?? 'dark', icons: demo.icons });
+}
+
+const ThemeContext = createContext<Theme | null>(null);
+
+function applyNativeScheme(mode: ModePref) {
+  // Native pieces (alerts, keyboards) follow the app's mode.
+  if (Platform.OS !== 'web') Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
+}
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [pref, setPrefState] = useState<ThemePref>('system');
+  const [prefs, setPrefs] = useState<AppearancePrefs>(() => demoPrefs() ?? DEFAULTS);
+  const [ready, setReady] = useState(!!demo);
+  const system = useColorScheme();
+
   useEffect(() => {
-    loadTheme().then((t) => {
-      setPrefState(t);
-      Appearance.setColorScheme(t === 'system' ? 'unspecified' : t);
+    if (demo) return;
+    loadAppearance().then((v) => {
+      const p = parse(v);
+      setPrefs(p);
+      setReady(true);
+      applyNativeScheme(p.mode);
     });
   }, []);
-  const setPref = (t: ThemePref) => {
-    setPrefState(t);
-    Appearance.setColorScheme(t === 'system' ? 'unspecified' : t);
-    saveTheme(t);
-  };
-  return <ThemeContext.Provider value={{ pref, setPref }}>{children}</ThemeContext.Provider>;
+
+  const update = useCallback((patch: Partial<AppearancePrefs>) => {
+    setPrefs((prev) => {
+      const next = { ...prev, ...patch };
+      if (!demo) saveAppearance(next);
+      return next;
+    });
+    if (patch.mode) applyNativeScheme(patch.mode);
+  }, []);
+
+  const value = useMemo<Theme>(() => {
+    const scheme: Mode = prefs.mode === 'system' ? (system === 'light' ? 'light' : 'dark') : prefs.mode;
+    return {
+      ...prefs,
+      ready,
+      scheme,
+      colors: colorsFor(prefs.theme, scheme),
+      setTheme: (theme) => update({ theme }),
+      setMode: (mode) => update({ mode }),
+      setIcons: (icons) => update({ icons }),
+    };
+  }, [prefs, ready, system, update]);
+
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-export function useThemePref() {
-  return useContext(ThemeContext);
+export function useTheme(): Theme {
+  const t = useContext(ThemeContext);
+  if (!t) throw new Error('useTheme outside ThemeProvider');
+  return t;
 }
 
-export function usePalette(): Palette {
-  return useColorScheme() === 'dark' ? dark : light;
+/**
+ * Sets the palette's CSS variables for everything inside. Used at the root and
+ * again inside each Modal, because on web a Modal renders outside the root.
+ */
+export function ThemeScope({ style, ...props }: ViewProps) {
+  const { colors } = useTheme();
+  const cssVars = useMemo(
+    () =>
+      vars({
+        '--bg': triplet(colors.bg),
+        '--card': triplet(colors.card),
+        '--fg': triplet(colors.fg),
+        '--muted': triplet(colors.muted),
+        '--line': triplet(colors.line),
+        '--accent': triplet(colors.accent),
+        '--on-accent': triplet(colors.onAccent),
+      }),
+    [colors],
+  );
+  return <View style={[cssVars, style]} {...props} />;
 }

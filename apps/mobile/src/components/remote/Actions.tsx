@@ -1,0 +1,42 @@
+// 2 × 2 action pills from the session's caps. Missing caps drop their pill
+// and the grid reflows; Skip intro is highlighted while it's offered.
+import { View } from 'react-native';
+
+import { hasCap, type MediaAction, type SessionState } from '@bedside/protocol';
+import { useRemote } from '../../lib/remote';
+import { useHaptics } from '../../lib/settings';
+import type { IconName } from '../Icon';
+import { Pill } from '../ui';
+
+interface Action {
+  label: string;
+  icon: IconName;
+  action: MediaAction;
+  active?: boolean;
+}
+
+function actionsFor(s: SessionState): Action[] {
+  const list: Action[] = [];
+  if (hasCap(s, 'skip_intro')) list.push({ label: 'Skip intro', icon: 'skip', action: 'skip_intro', active: true });
+  if (hasCap(s, 'next_episode')) list.push({ label: 'Next episode', icon: 'next', action: 'next_episode' });
+  else if (hasCap(s, 'next')) list.push({ label: 'Next video', icon: 'next', action: 'next' });
+  if (hasCap(s, 'subtitles')) list.push({ label: 'Subtitles', icon: 'cc', action: 'toggle_subtitles' });
+  if (hasCap(s, 'fullscreen')) list.push({ label: 'Fullscreen', icon: 'full', action: 'fullscreen' });
+  return list;
+}
+
+export function Actions({ session }: { session: SessionState }) {
+  const remote = useRemote(session);
+  const { tick } = useHaptics();
+  const actions = actionsFor(session);
+  if (!actions.length) return null;
+  return (
+    <View className="mb-3 flex-row flex-wrap gap-2.5">
+      {actions.map((a) => (
+        <View key={a.action} style={{ flexBasis: '45%', flexGrow: 1 }}>
+          <Pill className="w-full" label={a.label} icon={a.icon} active={a.active} onPress={() => (tick(), remote.media(a.action))} />
+        </View>
+      ))}
+    </View>
+  );
+}
