@@ -1,5 +1,6 @@
-// Remote settings (haptics, jump length, auto-dim), the home-screen icon
-// switch and the once-only gesture guide flag, persisted together.
+// Remote settings (haptics, jump length, auto-dim, lock screen controls,
+// volume buttons), the home-screen icon switch and the once-only gesture
+// guide flag, persisted together.
 import * as Haptics from 'expo-haptics';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
@@ -21,6 +22,10 @@ export interface SettingsValues {
   /** The alternate icon last applied, so it's only changed when it needs to be. */
   appIcon: string | null;
   guideSeen: boolean;
+  /** Phone lock screen / notification controls for what plays on the computer. */
+  lockControls: boolean;
+  /** The phone's volume buttons change the computer's volume. */
+  volumeButtons: boolean;
 }
 
 interface Settings extends SettingsValues {
@@ -29,7 +34,7 @@ interface Settings extends SettingsValues {
   set: (patch: Partial<SettingsValues>) => void;
 }
 
-const DEFAULTS: SettingsValues = { haptics: true, jump: 10, dim: 30, homeIcon: false, appIcon: null, guideSeen: false };
+const DEFAULTS: SettingsValues = { haptics: true, jump: 10, dim: 30, homeIcon: false, appIcon: null, guideSeen: false, lockControls: false, volumeButtons: false };
 
 function parse(v: Record<string, unknown>): SettingsValues {
   const pick = <T,>(opts: readonly T[], x: unknown, d: T) => (opts.includes(x as T) ? (x as T) : d);
@@ -40,6 +45,8 @@ function parse(v: Record<string, unknown>): SettingsValues {
     homeIcon: typeof v.homeIcon === 'boolean' ? v.homeIcon : DEFAULTS.homeIcon,
     appIcon: typeof v.appIcon === 'string' ? v.appIcon : null,
     guideSeen: typeof v.guideSeen === 'boolean' ? v.guideSeen : DEFAULTS.guideSeen,
+    lockControls: typeof v.lockControls === 'boolean' ? v.lockControls : DEFAULTS.lockControls,
+    volumeButtons: typeof v.volumeButtons === 'boolean' ? v.volumeButtons : DEFAULTS.volumeButtons,
   };
 }
 

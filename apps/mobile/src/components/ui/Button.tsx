@@ -1,9 +1,10 @@
 // Full-width pill buttons. primary: accent; secondary: card (or bg when the
 // button sits on a card, `inset`); destructive: secondary with red text; ghost: text only.
-import { Pressable, View, type PressableProps } from 'react-native';
+import { View, type PressableProps } from 'react-native';
 
 import { useTheme } from '../../lib/theme';
 import { Icon, type IconName } from '../Icon';
+import { PressableScale } from '../motion/PressableScale';
 import { cn } from './cn';
 import { Text, type Tone } from './Text';
 
@@ -24,10 +25,10 @@ export function Button({ label, variant = 'primary', icon, inset, className, dis
   const bg = variant === 'primary' ? 'bg-accent' : variant === 'ghost' ? 'bg-transparent' : inset ? 'bg-bg' : 'bg-card';
   const iconColor = { primary: colors.onAccent, secondary: colors.fg, destructive: colors.bad, ghost: colors.accent }[variant];
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       disabled={disabled}
-      className={cn('w-full rounded-full px-5 py-[14px] active:opacity-70', bg, disabled && 'opacity-40', className)}
+      className={cn('w-full rounded-full px-5 py-[14px]', bg, disabled && 'opacity-40', className)}
       {...props}
     >
       <View className="flex-row items-center justify-center gap-2">
@@ -36,6 +37,6 @@ export function Button({ label, variant = 'primary', icon, inset, className, dis
           {label}
         </Text>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }

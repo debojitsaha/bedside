@@ -1,10 +1,10 @@
 // Circle icon buttons: 40 (header), 50 (transport), 68 (play / pause).
 // `repeat` fires onPress every 350 ms while held (the ±10 s buttons).
 import { useEffect, useRef } from 'react';
-import { Pressable } from 'react-native';
 
 import { useTheme } from '../../lib/theme';
 import { Icon, type IconName } from '../Icon';
+import { PressableScale } from '../motion/PressableScale';
 import { cn } from './cn';
 
 type Variant = 'card' | 'bg' | 'accent' | 'glass';
@@ -34,7 +34,8 @@ export function IconButton({ icon, label, onPress, size = 40, variant = 'card', 
   useEffect(() => stop, []);
   const color = iconColor ?? (variant === 'accent' ? colors.onAccent : variant === 'glass' ? '#FFFFFF' : colors.fg);
   return (
-    <Pressable
+    <PressableScale
+      scaleTo={0.9}
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
@@ -50,10 +51,10 @@ export function IconButton({ icon, label, onPress, size = 40, variant = 'card', 
       }
       delayLongPress={350}
       onPressOut={stop}
-      className={cn('items-center justify-center rounded-full active:opacity-70', BG[variant], disabled && 'opacity-30', className)}
+      className={cn('items-center justify-center rounded-full', BG[variant], disabled && 'opacity-30', className)}
       style={{ width: size, height: size, borderRadius: size / 2 }}
     >
       <Icon name={icon} size={ICON_SIZE[size]} color={color} />
-    </Pressable>
+    </PressableScale>
   );
 }

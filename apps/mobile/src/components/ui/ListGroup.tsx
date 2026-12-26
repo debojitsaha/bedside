@@ -1,10 +1,11 @@
 // Grouped list: optional caps label, rows on a radius-24 card, hairline
 // separators between rows. Rows pad 13 × 16.
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useTheme } from '../../lib/theme';
 import { Icon, type IconName } from '../Icon';
+import { PressableScale } from '../motion/PressableScale';
 import { Card } from './Card';
 import { cn } from './cn';
 import { Text, type Tone } from './Text';
@@ -36,8 +37,8 @@ export function ListGroup({ label, inset, children, className }: { label?: strin
 
 interface RowProps {
   label: string;
-  /** Second line under the label. */
-  detail?: string;
+  /** Second line under the label (a node, e.g. a Skeleton, is drawn as is). */
+  detail?: ReactNode;
   detailTone?: Tone;
   icon?: IconName;
   iconColor?: string;
@@ -63,10 +64,12 @@ export function ListRow({ label, detail, detailTone = 'muted', icon, iconColor, 
           <Text weight={600} tone={tone} numberOfLines={1}>
             {label}
           </Text>
-          {detail ? (
+          {typeof detail === 'string' ? (
             <Text size={12} tone={detailTone} numberOfLines={1}>
               {detail}
             </Text>
+          ) : detail ? (
+            <View>{detail}</View>
           ) : null}
         </View>
         {value ? <Text tone="muted">{value}</Text> : null}
@@ -79,8 +82,8 @@ export function ListRow({ label, detail, detailTone = 'muted', icon, iconColor, 
   const pad = 'px-4 py-[13px]';
   if (!onPress && !onLongPress) return <View className={pad}>{body}</View>;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} onLongPress={onLongPress} className={cn(pad, 'w-full active:opacity-60')}>
+    <PressableScale scaleTo={0.98} accessibilityRole="button" onPress={onPress} onLongPress={onLongPress} className={cn(pad, 'w-full')}>
       {body}
-    </Pressable>
+    </PressableScale>
   );
 }

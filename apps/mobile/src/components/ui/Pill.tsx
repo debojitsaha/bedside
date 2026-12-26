@@ -1,8 +1,9 @@
 // Chips: label (and icon) in a fully rounded pill. `active` = accent.
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { useTheme } from '../../lib/theme';
 import { Icon, type IconName } from '../Icon';
+import { PressableScale } from '../motion/PressableScale';
 import { cn } from './cn';
 import { Text, type Tone } from './Text';
 
@@ -22,12 +23,12 @@ export function Pill({ label, icon, active, inset, tone, onPress, className }: P
   const textTone: Tone = tone ?? (active ? 'on-accent' : 'fg');
   const iconColor = active ? colors.onAccent : tone === 'bad' ? colors.bad : tone === 'accent' ? colors.accent : colors.fg;
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ selected: !!active }}
       onPress={onPress}
       className={cn(
-        'rounded-full px-4 py-3 active:opacity-70',
+        'rounded-full px-4 py-3',
         active ? 'bg-accent' : inset ? 'bg-bg' : 'bg-card',
         className,
       )}
@@ -38,6 +39,6 @@ export function Pill({ label, icon, active, inset, tone, onPress, className }: P
           {label}
         </Text>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }

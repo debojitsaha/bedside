@@ -1,82 +1,27 @@
 // One live connection to the chosen computer: pairing (QR or typed), switching
-// between paired computers, reconnects, pings, and the latest state the
-// computer reports (media sessions, volume, extension, sleep timer).
+// between paired computers, reconnects, pings, the latest state the computer
+// reports (media sessions, volume, extension, sleep timer), and the computers
+// Bonjour / NSD finds on the Wi-Fi while a screen asks for discovery.
 import Constants from 'expo-constants';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { HostMsg, PROTOCOL_VERSION, type ClientMsg, type SessionState } from '@bedside/protocol';
+import { BedsideNative, type DiscoveredService } from '../../modules/bedside-native';
 import { PinnedSocket } from '../../modules/pinned-socket';
 import { agentError, closeReason, isFatal } from './errors';
+import { ConnectionContext, type ExtensionState, type PendingPair, type SleepState, type Status, type VolumeState } from './connectionContext';
+import { ConnectionEffects } from './effects';
 import { loadActive, loadComputers, saveActive, saveComputers, type Computer } from './storage';
 
-/**
- * unpaired: no computers saved. idle: computers saved, none chosen (the user
- * disconnected). offline: chosen computer unreachable, retrying.
- */
-export type Status = 'unpaired' | 'idle' | 'connecting' | 'connected' | 'offline' | 'unsupported';
-
-export interface VolumeState {
-  level: number;
-  muted: boolean;
-}
-export interface ExtensionState {
-  connected: boolean;
-  browser?: string;
-}
-export interface SleepState {
-  ends_at: number | null;
-  end_of_episode?: boolean;
-}
-
-/** A typed-in pairing: address and PIN known, certificate seen (fp) once the socket opens. */
-export interface PendingPair {
-  addr: string;
-  /** What to call the computer until it says its name. */
-  name: string;
-  pin: string;
-  fp: string | null;
-  error: string | null;
-}
-
-export interface Connection {
-  status: Status;
-  /** The computer the remote controls, if any. */
-  computer: Computer | null;
-  computers: Computer[];
-  sessions: SessionState[];
-  error: string | null;
-  volume: VolumeState | null;
-  extension: ExtensionState | null;
-  sleep: SleepState | null;
-  /** Optional agent features from welcome: volume, sleep, open, trackpad. */
-  features: string[];
-  /** Saved computers seen on the network (Phase 3 discovery); missing = unknown. */
-  online: Record<string, boolean>;
-  pending: PendingPair | null;
-  send: (m: ClientMsg) => void;
-  /** Save a computer from its pairing QR code and switch to it. */
-  pair: (c: Computer) => Promise<void>;
-  /** Typed pairing, step 1: open the address and show its certificate's match code. */
-  pairManual: (addr: string, pin: string) => void;
-  /** Step 2, after the codes match: send the PIN. Resolves true once paired. */
-  confirmPair: () => Promise<boolean>;
-  cancelPair: () => void;
-  /** Switch to a saved computer. */
-  connectTo: (fp: string) => Promise<void>;
-  /** Drop the connection now and retry straight away. */
-  reconnect: () => void;
-  /** Stop controlling any computer; saved ones stay. */
-  disconnect: () => Promise<void>;
-  /** Remove a saved computer. */
-  forget: (fp: string) => Promise<void>;
-}
-
-export const ConnectionContext = createContext<Connection | null>(null);
+export { ConnectionContext, useConnection } from './connectionContext';
+export type { Connection, ExtensionState, PendingPair, SleepState, Status, VolumeState } from './connectionContext';
 
 const BACKOFF = [1000, 2000, 5000, 10000];
 const DEFAULT_PORT = 47900;
-const NOT_DISCOVERED: Record<string, boolean> = {};
+/** How long discovery runs before a saved computer it hasn't seen counts as offline. */
+const DISCOVERY_SETTLE_MS = 5000;
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
 /** "192.168.1.20" -> "192.168.1.20:47900"; trims spaces and a pasted scheme. */
 export function normalizeAddr(addr: string): string {
@@ -98,6 +43,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [sleep, setSleep] = useState<SleepState | null>(null);
   const [features, setFeatures] = useState<string[]>([]);
   const [pending, setPendingState] = useState<PendingPair | null>(null);
+  const [synced, setSynced] = useState(false);
+  const [services, setServices] = useState<Record<string, DiscoveredService>>({});
+  const [settled, setSettled] = useState(false);
+  const discoveryUsers = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const keepAlive = useRef(false);
+  const lastFp = useRef<string | null>(null);
   const attempt = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
   const foreground = useRef(true);
@@ -131,6 +83,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     setExtension(null);
     setSleep(null);
     setFeatures([]);
+    setSynced(false);
   }, []);
 
   /** quiet: a retry or a return from the background; the screen keeps what it shows until the computer answers. */
@@ -141,6 +94,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       mode.current = 'remote';
       halted.current = false;
       current.current = c;
+      lastFp.current = c.fp;
       if (quiet) live.current = false;
       else {
         resetLive();
@@ -241,6 +195,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
             break;
           case 'state':
             setSessions(msg.sessions);
+            setSynced(true);
             break;
           case 'volume':
             setVolume({ level: msg.level, muted: msg.muted });
@@ -279,8 +234,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           return;
         }
         const c = current.current;
-        // Closed because the app went to the background: it reopens on return.
-        if (!c || !foreground.current) return;
+        // Closed because the app went to the background: it reopens on return
+        // (unless lock screen controls keep it going there).
+        if (!c || (!foreground.current && !keepAlive.current)) return;
         setStatus('offline');
         const why = closeReason(reason);
         if (why) setError((e) => e ?? why);
@@ -301,7 +257,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (s === 'active' && c && !live.current && !halted.current) {
         attempt.current = 0;
         open(c, true);
-      } else if (s === 'background' && c) {
+      } else if (s === 'background' && c && !keepAlive.current) {
         live.current = false;
         if (retry.current) clearTimeout(retry.current);
         socket.close();
@@ -312,6 +268,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       list.current = saved;
       setComputers(saved);
       const fp = await loadActive();
+      lastFp.current = fp;
       const c = saved.find((x) => x.fp === fp);
       if (c) open(c);
       else setStatus(saved.length ? 'idle' : 'unpaired');
@@ -340,7 +297,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   );
 
   const pairManual = useCallback(
-    (addr: string, pin: string) => {
+    (addr: string, pin: string, expectedFp?: string, name?: string) => {
       if (!PinnedSocket) return;
       const a = normalizeAddr(addr);
       before.current = current.current;
@@ -348,7 +305,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setStatus(list.current.length ? 'idle' : 'unpaired');
       mode.current = 'probe';
       probeOpen.current = false;
-      setPending({ addr: a, name: a.replace(/:\d+$/, ''), pin, fp: null, error: null });
+      setPending({ addr: a, name: name || a.replace(/:\d+$/, ''), pin, fp: null, error: null, expectedFp: expectedFp?.toLowerCase() });
       PinnedSocket.connect(`wss://${a}`, '');
     },
     [stop, setPending],
@@ -411,6 +368,91 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     setStatus(list.current.length ? 'idle' : 'unpaired');
   }, [stop]);
 
+  const resume = useCallback(() => {
+    if (current.current) return true;
+    const c = list.current.find((x) => x.fp === lastFp.current) ?? list.current[0];
+    if (!c) return false;
+    saveActive(c.fp);
+    attempt.current = 0;
+    setError(null);
+    open(c);
+    return true;
+  }, [open]);
+
+  const setKeepAlive = useCallback((on: boolean) => {
+    keepAlive.current = on;
+  }, []);
+
+  // Discovery: one native browse while any screen wants it.
+  useEffect(() => {
+    const found = BedsideNative.onService((svc) => setServices((m) => ({ ...m, [svc.name]: svc })));
+    const lost = BedsideNative.onServiceLost(({ name }) =>
+      setServices((m) => {
+        if (!(name in m)) return m;
+        const next = { ...m };
+        delete next[name];
+        return next;
+      }),
+    );
+    return () => {
+      found.remove();
+      lost.remove();
+      if (discoveryUsers.current > 0) BedsideNative.stopDiscovery();
+    };
+  }, []);
+
+  const startDiscovery = useCallback(() => {
+    discoveryUsers.current += 1;
+    if (discoveryUsers.current === 1) {
+      BedsideNative.startDiscovery();
+      settleTimer.current = setTimeout(() => setSettled(true), DISCOVERY_SETTLE_MS);
+    }
+    let stopped = false;
+    return () => {
+      if (stopped) return;
+      stopped = true;
+      discoveryUsers.current -= 1;
+      if (discoveryUsers.current === 0) {
+        BedsideNative.stopDiscovery();
+        if (settleTimer.current) clearTimeout(settleTimer.current);
+        setSettled(false);
+        setServices({});
+      }
+    };
+  }, []);
+
+  const discovered = useMemo(() => Object.values(services), [services]);
+
+  const online = useMemo(() => {
+    const seen = new Set(discovered.map((d) => d.fp?.toLowerCase()).filter(Boolean));
+    const map: Record<string, boolean> = {};
+    for (const c of computers) {
+      if (seen.has(c.fp)) map[c.fp] = true;
+      else if (settled) map[c.fp] = false;
+    }
+    return map;
+  }, [discovered, computers, settled]);
+
+  // A saved computer that moved to a new address (DHCP): remember it, and retry there if it was unreachable.
+  useEffect(() => {
+    let changed = false;
+    const next = list.current.map((c) => {
+      const d = discovered.find((x) => x.fp?.toLowerCase() === c.fp && IPV4.test(x.host));
+      const addr = d ? `${d.host}:${d.port}` : c.addr;
+      if (addr === c.addr) return c;
+      changed = true;
+      return { ...c, addr };
+    });
+    if (!changed) return;
+    setList(next);
+    const c = current.current && next.find((x) => x.fp === current.current?.fp);
+    if (!c || c.addr === current.current?.addr) return;
+    if (mode.current === 'remote' && !live.current) {
+      attempt.current = 0;
+      open(c, true);
+    } else current.current = c;
+  }, [discovered, open, setList]);
+
   const forget = useCallback(
     async (fp: string) => {
       if (current.current?.fp === fp) {
@@ -436,7 +478,10 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         extension,
         sleep,
         features,
-        online: NOT_DISCOVERED,
+        online,
+        discovered,
+        startDiscovery,
+        synced,
         pending,
         send,
         pair,
@@ -447,15 +492,12 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         reconnect,
         disconnect,
         forget,
+        resume,
+        setKeepAlive,
       }}
     >
       {children}
+      <ConnectionEffects />
     </ConnectionContext.Provider>
   );
-}
-
-export function useConnection(): Connection {
-  const c = useContext(ConnectionContext);
-  if (!c) throw new Error('useConnection outside ConnectionProvider');
-  return c;
 }

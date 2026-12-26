@@ -3,8 +3,8 @@
 // every className color follows it; useTheme() gives raw hex for SVG,
 // StatusBar and the like.
 import { vars } from 'nativewind';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Appearance, Platform, useColorScheme, View, type ViewProps } from 'react-native';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { Appearance, Platform, View, type ViewProps } from 'react-native';
 
 import { demo } from './demo';
 import { loadAppearance, saveAppearance } from './storage';
@@ -28,6 +28,12 @@ export interface Theme extends AppearancePrefs {
   setTheme: (t: ThemeName) => void;
   setMode: (m: ModePref) => void;
   setIcons: (i: IconSet) => void;
+  /**
+   * Set by ThemeTransitionProvider: runs a theme change as a radial reveal.
+   * The provider uses it when the phone's own light / dark mode flips while
+   * the app follows System.
+   */
+  transitionRef: MutableRefObject<((at: null, apply: () => void, nextBg?: string) => void) | null>;
 }
 
 const DEFAULTS: AppearancePrefs = { theme: DEFAULT_THEME, mode: 'system', icons: 'material' };
@@ -52,10 +58,32 @@ function applyNativeScheme(mode: ModePref) {
   if (Platform.OS !== 'web') Appearance.setColorScheme(mode === 'system' ? 'unspecified' : mode);
 }
 
+const osScheme = (): Mode => (Appearance.getColorScheme() === 'light' ? 'light' : 'dark');
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefs] = useState<AppearancePrefs>(() => demoPrefs() ?? DEFAULTS);
   const [ready, setReady] = useState(!!demo);
-  const system = useColorScheme();
+  // The phone's own mode. Kept here rather than read from useColorScheme so a
+  // flip can be animated, and so going back to System picks up the real value
+  // straight away (while Light or Dark is forced, the OS reports the forced one).
+  const [system, setSystem] = useState<Mode>(osScheme);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const systemRef = useRef(system);
+  systemRef.current = system;
+  const transitionRef = useRef<Theme['transitionRef']['current']>(null);
+
+  useEffect(() => {
+    const sub = Appearance.addChangeListener(({ colorScheme }) => {
+      const next: Mode = colorScheme === 'light' ? 'light' : 'dark';
+      if (next === systemRef.current) return;
+      const p = prefsRef.current;
+      const run = transitionRef.current;
+      if (p.mode === 'system' && run) run(null, () => setSystem(next), colorsFor(p.theme, next).bg);
+      else setSystem(next);
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (demo) return;
@@ -64,6 +92,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setPrefs(p);
       setReady(true);
       applyNativeScheme(p.mode);
+      if (p.mode === 'system') setSystem(osScheme());
     });
   }, []);
 
@@ -73,11 +102,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       if (!demo) saveAppearance(next);
       return next;
     });
-    if (patch.mode) applyNativeScheme(patch.mode);
+    if (patch.mode) {
+      applyNativeScheme(patch.mode);
+      if (patch.mode === 'system') setSystem(osScheme());
+    }
   }, []);
 
   const value = useMemo<Theme>(() => {
-    const scheme: Mode = prefs.mode === 'system' ? (system === 'light' ? 'light' : 'dark') : prefs.mode;
+    const scheme: Mode = prefs.mode === 'system' ? system : prefs.mode;
     return {
       ...prefs,
       ready,
@@ -86,6 +118,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setTheme: (theme) => update({ theme }),
       setMode: (mode) => update({ mode }),
       setIcons: (icons) => update({ icons }),
+      transitionRef,
     };
   }, [prefs, ready, system, update]);
 

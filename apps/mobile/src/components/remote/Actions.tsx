@@ -1,11 +1,18 @@
 // 2 × 2 action pills from the session's caps. Missing caps drop their pill
-// and the grid reflows; Skip intro is highlighted while it's offered.
+// and the grid reflows; Skip intro is highlighted while it's offered and
+// gives a small burst of dots when tapped. Pills fade in and out as caps
+// come and go.
+import { useState } from 'react';
 import { View } from 'react-native';
+import Animated, { LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { hasCap, type MediaAction, type SessionState } from '@bedside/protocol';
 import { useRemote } from '../../lib/remote';
 import { useHaptics } from '../../lib/settings';
+import { useTheme } from '../../lib/theme';
 import type { IconName } from '../Icon';
+import { fadeIn, fadeOut, ParticleBurst } from '../motion';
+import { STILL } from '../motion/presets';
 import { Pill } from '../ui';
 
 interface Action {
@@ -28,14 +35,34 @@ function actionsFor(s: SessionState): Action[] {
 export function Actions({ session }: { session: SessionState }) {
   const remote = useRemote(session);
   const { tick } = useHaptics();
+  const { colors } = useTheme();
+  const reduced = useReducedMotion();
+  const [burst, setBurst] = useState(0);
   const actions = actionsFor(session);
   if (!actions.length) return null;
   return (
     <View className="mb-3 flex-row flex-wrap gap-2.5">
       {actions.map((a) => (
-        <View key={a.action} style={{ flexBasis: '45%', flexGrow: 1 }}>
-          <Pill className="w-full" label={a.label} icon={a.icon} active={a.active} onPress={() => (tick(), remote.media(a.action))} />
-        </View>
+        <Animated.View
+          key={a.action}
+          style={{ flexBasis: '45%', flexGrow: 1 }}
+          entering={STILL ? undefined : fadeIn(200)}
+          exiting={fadeOut(150)}
+          layout={reduced ? undefined : LinearTransition.duration(220)}
+        >
+          <Pill
+            className="w-full"
+            label={a.label}
+            icon={a.icon}
+            active={a.active}
+            onPress={() => {
+              tick();
+              if (a.action === 'skip_intro') setBurst((n) => n + 1);
+              remote.media(a.action);
+            }}
+          />
+          {a.action === 'skip_intro' ? <ParticleBurst trigger={burst} color={colors.accent} /> : null}
+        </Animated.View>
       ))}
     </View>
   );

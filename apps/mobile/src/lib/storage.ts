@@ -80,3 +80,18 @@ export const loadAppearance = () => loadObject(APPEARANCE);
 export const saveAppearance = (v: object) => setItem(APPEARANCE, JSON.stringify(v));
 export const loadSettings = () => loadObject(SETTINGS);
 export const saveSettings = (v: object) => setItem(SETTINGS, JSON.stringify(v));
+
+const LAST_PLAYING = 'bedside.lastPlaying';
+
+/** The last thing seen playing, for the home-screen widgets. */
+export interface LastPlaying {
+  title: string;
+  subtitle?: string;
+}
+
+export async function loadLastPlaying(): Promise<LastPlaying | null> {
+  const v = await loadObject(LAST_PLAYING);
+  return typeof v.title === 'string' ? { title: v.title, subtitle: typeof v.subtitle === 'string' ? v.subtitle : undefined } : null;
+}
+
+export const saveLastPlaying = (v: LastPlaying) => setItem(LAST_PLAYING, JSON.stringify(v));

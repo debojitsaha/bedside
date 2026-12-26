@@ -20,7 +20,14 @@ export function Screen({ children, scroll, className }: Props) {
   const pad = { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 18 };
   if (scroll) {
     return (
-      <ScrollView className="flex-1 bg-bg" contentContainerStyle={pad} contentContainerClassName={cn('px-[18px]', className)}>
+      <ScrollView
+        className="flex-1 bg-bg"
+        contentContainerStyle={pad}
+        contentContainerClassName={cn('px-[18px]', className)}
+        // Elastic edges: iOS bounces even when the content fits; Android shows its stretch.
+        alwaysBounceVertical
+        overScrollMode="always"
+      >
         {children}
       </ScrollView>
     );

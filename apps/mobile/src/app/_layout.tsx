@@ -11,8 +11,10 @@ import {
 import { SplashScreen, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, type ReactNode } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ThemeTransitionProvider } from '../components/motion';
 import { ToastProvider } from '../components/ui';
 import { useAppIconSync } from '../lib/appIcon';
 import { ConnectionProvider } from '../lib/connection';
@@ -34,22 +36,37 @@ function Root({ children }: { children: ReactNode }) {
   return (
     <ThemeScope style={{ flex: 1, backgroundColor: colors.bg }}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
-      <ToastProvider>
-        <AppIconSync />
-        {children}
-      </ToastProvider>
+      <ThemeTransitionProvider>
+        <ToastProvider>
+          <AppIconSync />
+          {children}
+        </ToastProvider>
+      </ThemeTransitionProvider>
     </ThemeScope>
   );
 }
 
+// Pushes slide in from the right on both platforms (the iOS default); the
+// camera rises from the bottom and the code check fades in like a modal.
+// Reduce Motion: everything fades.
 function Screens() {
   const { colors } = useTheme();
+  const reduced = useReducedMotion();
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.bg },
+        animation: reduced ? 'fade' : 'slide_from_right',
+      }}
+    >
       <Stack.Screen name="index" />
-      <Stack.Screen name="pair" options={{ animation: 'slide_from_bottom', contentStyle: { backgroundColor: '#000' } }} />
+      <Stack.Screen
+        name="pair"
+        options={{ animation: reduced ? 'fade' : 'slide_from_bottom', contentStyle: { backgroundColor: '#000' } }}
+      />
       <Stack.Screen name="type" />
-      <Stack.Screen name="match" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="match" options={{ gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="settings" />
       <Stack.Screen name="appearance" />
     </Stack>

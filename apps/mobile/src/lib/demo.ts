@@ -15,6 +15,17 @@ export const DEMO_SCREENS = [
   'offline',
   'settings',
   'appearance',
+  // Phase 2 and 3
+  'sleep',
+  'remote-extras',
+  'speed',
+  'audio',
+  'upnext',
+  'search',
+  'trackpad',
+  'nearby',
+  // Motion: the connecting skeleton (shimmer frozen mid-sweep in screenshots).
+  'loading',
 ] as const;
 export type DemoScreen = (typeof DEMO_SCREENS)[number];
 

@@ -294,6 +294,74 @@
             }
           }
         ]
+      ],
+      [
+        "expo-quick-actions",
+        {
+          "iosActions": [
+            {
+              "id": "play_pause",
+              "title": "Play/Pause",
+              "icon": "symbol:playpause.fill",
+              "params": {
+                "href": "bedside://do/play_pause"
+              }
+            },
+            {
+              "id": "skip_intro",
+              "title": "Skip intro",
+              "icon": "symbol:forward.fill",
+              "params": {
+                "href": "bedside://do/skip_intro"
+              }
+            },
+            {
+              "id": "sleep30",
+              "title": "Sleep 30 min",
+              "icon": "symbol:moon.zzz.fill",
+              "params": {
+                "href": "bedside://do/sleep30"
+              }
+            },
+            {
+              "id": "switch",
+              "title": "Switch computer",
+              "icon": "symbol:laptopcomputer",
+              "params": {
+                "href": "bedside://do/switch"
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "BedsideSmall",
+              "label": "Bedside",
+              "description": "Play or pause and skip the intro on your computer",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "widgetCategory": "home_screen|keyguard"
+            },
+            {
+              "name": "BedsideMedium",
+              "label": "Bedside controls",
+              "description": "Play, pause, jump and skip on your computer",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "widgetCategory": "home_screen|keyguard"
+            }
+          ]
+        }
       ]
     ],
     "web": {

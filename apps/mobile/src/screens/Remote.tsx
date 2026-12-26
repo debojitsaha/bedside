@@ -1,18 +1,25 @@
 // The remote: what's playing (swipe the artwork when several things are),
-// scrubber, transport, action pills, the touch area and volume.
+// scrubber, transport, action pills, the extras row (speed, audio, up next,
+// search, trackpad), the touch area and volume.
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { hasCap, positionNow, type SessionState } from '@bedside/protocol';
 import { Actions } from '../components/remote/Actions';
 import { Artwork } from '../components/remote/Artwork';
+import { Extras, type ExtraSheet } from '../components/remote/Extras';
 import { RemoteHeader } from '../components/remote/Header';
 import { Scrubber } from '../components/remote/Scrubber';
 import { TouchArea } from '../components/remote/TouchArea';
 import { Transport } from '../components/remote/Transport';
 import { VolumeBar } from '../components/remote/VolumeBar';
+import { AudioSheet } from '../components/sheets/AudioSheet';
+import { SearchSheet } from '../components/sheets/SearchSheet';
+import { SpeedSheet } from '../components/sheets/SpeedSheet';
+import { UpNextSheet } from '../components/sheets/UpNextSheet';
 import { Screen, Text } from '../components/ui';
 import { useConnection } from '../lib/connection';
+import { demo } from '../lib/demo';
 import { useRemote } from '../lib/remote';
 
 /** Redraws twice a second so the position moves between state frames. */
@@ -34,9 +41,14 @@ function LiveScrubber({ session }: { session: SessionState }) {
   );
 }
 
+/** Web screenshot demos that open one of the extras sheets. */
+const DEMO_SHEETS: string[] = ['speed', 'audio', 'upnext'];
+
 export function Remote({ onPill }: { onPill: () => void }) {
   const { computer, sessions, volume } = useConnection();
   const [selected, setSelected] = useState<string | null>(null);
+  const [sheet, setSheet] = useState<ExtraSheet | null>(() => (demo && DEMO_SHEETS.includes(demo.screen) ? (demo.screen as ExtraSheet) : null));
+  const close = () => setSheet(null);
   const index = Math.max(0, sessions.findIndex((s) => s.id === selected));
   const session = sessions[index];
   const remote = useRemote(session);
@@ -59,6 +71,7 @@ export function Remote({ onPill }: { onPill: () => void }) {
       <LiveScrubber session={session} />
       <Transport session={session} />
       <Actions session={session} />
+      <Extras session={session} onOpen={setSheet} />
       <TouchArea
         hint={`Tap · swipe ← → ${remote.jumpMs / 1000} s · ↑ ↓ volume`}
         onTap={remote.toggle}
@@ -66,6 +79,10 @@ export function Remote({ onPill }: { onPill: () => void }) {
         onVolume={remote.volume}
       />
       <VolumeBar volume={volume} onStep={remote.volume} />
+      <SpeedSheet session={session} visible={sheet === 'speed'} onClose={close} />
+      <AudioSheet session={session} visible={sheet === 'audio'} onClose={close} />
+      <UpNextSheet session={session} visible={sheet === 'upnext'} onClose={close} />
+      <SearchSheet visible={sheet === 'search'} onClose={close} />
     </Screen>
   );
 }
