@@ -18,6 +18,7 @@ export default function Remote() {
   const { status, computer, computers, sessions, error, send, reconnect } = useConnection();
   const [selected, setSelected] = useState<string | null>(null);
   const [, tick] = useState(0);
+  const [padActive, setPadActive] = useState(false);
 
   // Redraw twice a second so the scrubber moves between state frames.
   useEffect(() => {
@@ -81,7 +82,7 @@ export default function Remote() {
 
   const live = status === 'connected';
   return (
-    <ScrollView contentContainerStyle={styles.screen} style={{ backgroundColor: p.bg }}>
+    <ScrollView contentContainerStyle={styles.screen} style={{ backgroundColor: p.bg }} scrollEnabled={!padActive}>
       {header}
       <View style={styles.statusRow}>
         <Link href="/settings" asChild>
@@ -187,6 +188,7 @@ export default function Remote() {
         onTap={() => (session ? media('play_pause') : key('play_pause'))}
         onSeek={(d) => media('seek_by', { delta_ms: d })}
         onVolume={(up) => key(up ? 'volume_up' : 'volume_down')}
+        onActive={setPadActive}
       />
     </ScrollView>
   );

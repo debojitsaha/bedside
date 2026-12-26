@@ -11,15 +11,25 @@ export function GesturePad({
   onTap,
   onSeek,
   onVolume,
+  onActive,
 }: {
   onTap: () => void;
   onSeek: (deltaMs: number) => void;
   onVolume: (up: boolean) => void;
+  /** Called while a finger is on the pad, so the screen can stop scrolling. */
+  onActive?: (active: boolean) => void;
 }) {
   const p = usePalette();
   const responder = PanResponder.create({
     onStartShouldSetPanResponder: () => true,
+    // Keep vertical swipes here: without this the screen's scroll view takes
+    // them and volume swipes do nothing.
+    onMoveShouldSetPanResponderCapture: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderGrant: () => onActive?.(true),
+    onPanResponderTerminate: () => onActive?.(false),
     onPanResponderRelease: (_e, g) => {
+      onActive?.(false);
       const { dx, dy } = g;
       if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
