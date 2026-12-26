@@ -1,0 +1,25 @@
+name: build-macos
+# Builds the Mac menu bar app (bedside.app). Run it from the Actions tab ("Run workflow"),
+# or push a tag like v0.1.0 to build every platform. The file appears under
+# the run's Artifacts for 14 days.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p bedside-agent
+      - run: scripts/fetch-mediaremote-adapter.sh
+      - run: scripts/macos/package-app.sh
+      - run: cd dist && ditto -c -k --keepParent bedside.app bedside-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-macos
+          path: dist/bedside-macos.zip
+          retention-days: 14

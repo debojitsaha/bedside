@@ -1,0 +1,26 @@
+name: build-extension
+# Builds the browser extension for Chrome, Edge and Brave. Run it from the Actions tab ("Run workflow"),
+# or push a tag like v0.1.0 to build every platform. The file appears under
+# the run's Artifacts for 14 days.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:extension
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bedside-extension
+          path: apps/extension/dist/
+          retention-days: 14

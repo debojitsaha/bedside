@@ -37,8 +37,9 @@ Not yet: system volume as a slider, sleep timer, trackpad screen, off-LAN relay,
 
 ## Install on your devices
 
-Every desktop and Android file comes from the **build** workflow: Actions tab → **build** → **Run
-workflow**, then download the artifacts from the finished run (kept for 14 days).
+Each device has its own workflow: **build-windows**, **build-macos**, **build-extension**,
+**build-android** and **build-ios**. Actions tab → pick one → **Run workflow**, then download the
+artifact from the finished run (kept for 14 days). Pushing a tag like `v0.1.0` runs all five.
 
 ### Windows PC
 
