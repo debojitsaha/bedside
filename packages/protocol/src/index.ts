@@ -13,6 +13,7 @@ export const Cap = z.enum([
   'skip_intro',
   'next_episode',
   'subtitles',
+  'fullscreen',
 ]);
 export type Cap = z.infer<typeof Cap>;
 
@@ -47,6 +48,7 @@ export const MediaAction = z.enum([
   'skip_intro',
   'next_episode',
   'toggle_subtitles',
+  'fullscreen',
 ]);
 export type MediaAction = z.infer<typeof MediaAction>;
 
@@ -91,16 +93,22 @@ export type HostMsg = z.infer<typeof HostMsg>;
 export const ExtensionToAgent = z.object({
   t: z.literal('sessions'),
   sessions: z.array(SessionState),
+  /** The browser's brand, e.g. "Google Chrome", so the agent can bring it to the front. */
+  browser: z.string().optional(),
 });
 export type ExtensionToAgent = z.infer<typeof ExtensionToAgent>;
 
-export const AgentToExtension = z.object({
-  t: z.literal('media'),
-  /** Tab id, without the `ext:` prefix. */
-  session: z.string(),
-  action: MediaAction,
-  pos_ms: z.number().nullable().optional(),
-});
+export const AgentToExtension = z.discriminatedUnion('t', [
+  z.object({
+    t: z.literal('media'),
+    /** Tab id, without the `ext:` prefix. */
+    session: z.string(),
+    action: MediaAction,
+    pos_ms: z.number().nullable().optional(),
+  }),
+  /** Make this tab the active one in a focused window (before a fullscreen key press). */
+  z.object({ t: z.literal('focus'), session: z.string() }),
+]);
 export type AgentToExtension = z.infer<typeof AgentToExtension>;
 
 /** Pairing link shown as a QR code by the agent. */

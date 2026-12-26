@@ -76,6 +76,16 @@ pub struct Media {
     os: Mutex<Option<Box<dyn OsMedia>>>,
     /// Lines to the browser extension, while its bridge is connected.
     extension: Mutex<Option<mpsc::UnboundedSender<String>>>,
+    /// The browser the extension runs in, as it reports itself.
+    browser_app: Mutex<Option<String>>,
+}
+
+/// Where a fullscreen key press has to land.
+pub enum FrontTarget {
+    /// A browser tab, now focused by the extension. Holds the browser's name.
+    Browser(Option<String>),
+    /// A desktop app, by its OS session id (`os:<bundle or app id>`).
+    App(String),
 }
 
 impl Media {
@@ -87,6 +97,7 @@ impl Media {
             state,
             os: Mutex::new(None),
             extension: Mutex::new(None),
+            browser_app: Mutex::new(None),
         });
         let weak = Arc::downgrade(&media);
         let publish: Publish = Arc::new(move |sessions| {
@@ -119,6 +130,28 @@ impl Media {
     pub fn detach_extension(&self) {
         *self.extension.lock().unwrap() = None;
         self.set_browser(Vec::new());
+    }
+
+    pub fn set_browser_app(&self, app: Option<String>) {
+        if app.is_some() {
+            *self.browser_app.lock().unwrap() = app;
+        }
+    }
+
+    /// Get a session's player to the front of its window, ready for a key press.
+    pub fn bring_forward(&self, session: &str) -> anyhow::Result<FrontTarget> {
+        let current = self.snapshot().into_iter().find(|s| s.id == session);
+        let Some(current) = current else { anyhow::bail!("no session {session}") };
+        match current.source {
+            Source::Os => Ok(FrontTarget::App(current.id)),
+            Source::Browser => {
+                let ext = self.extension.lock().unwrap();
+                let Some(tx) = ext.as_ref() else { anyhow::bail!("the browser extension isn't connected") };
+                let line = serde_json::json!({ "t": "focus", "session": session.trim_start_matches("ext:") });
+                tx.send(line.to_string()).map_err(|_| anyhow::anyhow!("the browser extension went away"))?;
+                Ok(FrontTarget::Browser(self.browser_app.lock().unwrap().clone()))
+            }
+        }
     }
 
     pub fn set_browser(&self, mut sessions: Vec<SessionState>) {

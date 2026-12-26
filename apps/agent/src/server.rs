@@ -22,7 +22,7 @@ use crate::identity::Identity;
 use crate::input::{self, InputTx};
 use crate::media::Media;
 use crate::pairing::Pairing;
-use crate::protocol::{ClientMsg, HostMsg, PROTOCOL_VERSION};
+use crate::protocol::{ClientMsg, HostMsg, MediaAction, PROTOCOL_VERSION};
 
 pub const SERVICE_TYPE: &str = "_bedside._tcp.local.";
 const DEFAULT_PORT: u16 = 47900;
@@ -324,6 +324,19 @@ where
                 match msg {
                     ClientMsg::Ping => tx.send(text(&HostMsg::Pong)).await?,
                     ClientMsg::Hello { .. } => {}
+                    ClientMsg::Media { session, action: MediaAction::Fullscreen, .. } => {
+                        match host.media.bring_forward(&session) {
+                            Ok(target) => {
+                                let press = crate::front::prepare(&target);
+                                // Give the browser or app a moment to come to the front.
+                                tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+                                host.input.send(press)?;
+                            }
+                            Err(e) => {
+                                tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("media") })).await?;
+                            }
+                        }
+                    }
                     ClientMsg::Media { session, action, pos_ms, delta_ms } => {
                         if let Err(e) = host.media.command(&session, action, pos_ms, delta_ms) {
                             tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("media") })).await?;

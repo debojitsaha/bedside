@@ -26,7 +26,12 @@ pub const DEFAULT_PORT: u16 = 47901;
 #[serde(tag = "t", rename_all = "snake_case")]
 enum FromExtension {
     Hello { secret: String },
-    Sessions { sessions: Vec<SessionState> },
+    Sessions {
+        sessions: Vec<SessionState>,
+        /// The browser the extension runs in, e.g. "Google Chrome".
+        #[serde(default)]
+        browser: Option<String>,
+    },
 }
 
 pub fn port() -> u16 {
@@ -108,7 +113,10 @@ pub async fn run(media: Arc<Media>, events: Events) {
             });
             while let Ok(Some(line)) = lines.next_line().await {
                 match serde_json::from_str::<FromExtension>(&line) {
-                    Ok(FromExtension::Sessions { sessions }) => media.set_browser(sessions),
+                    Ok(FromExtension::Sessions { sessions, browser }) => {
+                        media.set_browser_app(browser);
+                        media.set_browser(sessions)
+                    }
                     Ok(FromExtension::Hello { .. }) => {}
                     Err(e) => eprintln!("bad message from extension: {e}"),
                 }

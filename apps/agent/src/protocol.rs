@@ -75,6 +75,8 @@ pub enum MediaAction {
     SkipIntro,
     NextEpisode,
     ToggleSubtitles,
+    /// Bring the player's app or tab to the front and toggle fullscreen.
+    Fullscreen,
 }
 
 impl MediaAction {
@@ -88,6 +90,7 @@ impl MediaAction {
             MediaAction::SkipIntro => "skip_intro",
             MediaAction::NextEpisode => "next_episode",
             MediaAction::ToggleSubtitles => "subtitles",
+            MediaAction::Fullscreen => "fullscreen",
         }
     }
 }

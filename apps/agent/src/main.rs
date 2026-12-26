@@ -6,6 +6,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod bridge;
+mod front;
 mod identity;
 mod input;
 #[cfg(target_os = "macos")]
