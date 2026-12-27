@@ -1,9 +1,9 @@
 // Remote header: the computer pill (status dot, name, chevron → Computers
-// sheet), the sleep timer (a circle, or a chip with the minutes left while one
-// runs) and the settings circle.
+// sheet), the sleep timer pill (timer icon + "Sleep", or the minutes left
+// while one runs) and the settings circle.
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 
 import { useConnection } from '../../lib/connectionContext';
 import { demo } from '../../lib/demo';
@@ -17,6 +17,8 @@ import { Circle, IconButton, Text } from '../ui';
 
 export type Dot = 'good' | 'bad' | 'muted';
 
+const NO_WRAP = (Platform.OS === 'web' ? { whiteSpace: 'nowrap' } : undefined) as object | undefined;
+
 function SleepTimer() {
   const { colors } = useTheme();
   const { tick } = useHaptics();
@@ -28,21 +30,24 @@ function SleepTimer() {
   };
   return (
     <>
-      {left.running ? (
-        <PressableScale
-          accessibilityRole="button"
-          accessibilityLabel={left.endOfEpisode ? 'Sleep timer, ends with this episode' : `Sleep timer, ${minutesLabel(left.minutes ?? 0)} left`}
-          onPress={show}
-          className="flex-row items-center gap-1.5 rounded-full bg-card py-2.5 pl-3 pr-3.5"
-        >
-          <Icon name="timer" size={18} color={colors.accent} />
-          <Text weight={600} tabular numberOfLines={1}>
-            {left.endOfEpisode && !left.minutes ? 'Episode' : minutesLabel(left.minutes ?? 0)}
-          </Text>
-        </PressableScale>
-      ) : (
-        <IconButton icon="timer" label="Sleep timer" onPress={show} />
-      )}
+      <PressableScale
+        accessibilityRole="button"
+        accessibilityLabel={
+          !left.running
+            ? 'Sleep timer'
+            : left.endOfEpisode
+              ? 'Sleep timer, ends with this episode'
+              : `Sleep timer, ${minutesLabel(left.minutes ?? 0)} left`
+        }
+        onPress={show}
+        className="h-10 flex-row items-center gap-1.5 rounded-full bg-card pl-3 pr-3.5"
+      >
+        <Icon name="timer" size={18} color={colors.accent} />
+        {/* No wrapping and no ellipsis: the label is short, and a web build measuring before the font loads must not clip it. */}
+        <Text weight={600} tabular={left.running} style={NO_WRAP}>
+          {!left.running ? 'Sleep' : left.endOfEpisode && !left.minutes ? 'Episode' : minutesLabel(left.minutes ?? 0)}
+        </Text>
+      </PressableScale>
       <SleepSheet visible={open} onClose={() => setOpen(false)} />
     </>
   );

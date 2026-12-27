@@ -8,7 +8,7 @@ import { useConnection } from '../../lib/connectionContext';
 import { activeSession } from '../../lib/effects';
 import { useHaptics } from '../../lib/settings';
 import { minutesLabel, useSleepLeft } from '../../lib/sleep';
-import { Button, Sheet, Text } from '../ui';
+import { Button, Sheet } from '../ui';
 import { Choice } from './Choice';
 import { SheetTitle } from './SheetTitle';
 
@@ -63,7 +63,11 @@ export function SleepSheet({ visible, onClose }: { visible: boolean; onClose: ()
 
   return (
     <Sheet visible={visible} onClose={onClose}>
-      <SheetTitle icon="timer" title="Sleep timer" />
+      <SheetTitle
+        icon="timer"
+        title="Sleep timer"
+        subtitle="Pauses the video, lowers the volume over the last minute and turns off the display."
+      />
       <View className="flex-row gap-2">
         {OPTIONS.map((o) => (
           <Choice key={o.minutes} grow label={o.label} active={pick === o.minutes} onPress={() => choose(o.minutes)} />
@@ -72,9 +76,7 @@ export function SleepSheet({ visible, onClose }: { visible: boolean; onClose: ()
       {session ? (
         <Choice className="mt-2.5 w-full" icon="flag" label="End of this episode" active={pick === 'episode'} onPress={() => choose('episode')} />
       ) : null}
-      <Text size={13} tone="muted" className="mb-5 mt-4">
-        Then pause, fade the volume over the last minute and sleep the display
-      </Text>
+      <View className="h-5" />
       {pick == null && left.running ? (
         <Button label={cancelLabel} onPress={cancel} />
       ) : (

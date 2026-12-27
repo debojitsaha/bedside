@@ -3,9 +3,10 @@ import { useMemo, type ReactNode } from 'react';
 
 import type { SessionState } from '@bedside/protocol';
 import type { DiscoveredService } from '../../modules/bedside-native';
-import { ConnectionContext, type Connection, type Status } from './connectionContext';
+import { ConnectionContext, VolumeContext, type Connection, type Status, type VolumeState } from './connectionContext';
 import type { DemoScreen } from './demo';
 import type { Computer } from './storage';
+import { createStore } from './store';
 
 const FP_MAC = '7f3a91c24be0d8a1c6f05e2b9d7a3c4e1f0b8a6d5c3e2f1a0b9c8d7e6f5a4b3c';
 
@@ -35,6 +36,7 @@ const NETFLIX: SessionState = {
   playing: true,
   at: now,
   caps: ['play_pause', 'seek', 'skip_intro', 'next_episode', 'subtitles', 'fullscreen'],
+  subtitles: true,
 };
 const YOUTUBE: SessionState = {
   id: 'ext:31',
@@ -117,7 +119,6 @@ export function MockConnectionProvider({ screen, children }: { screen: DemoScree
       computers: status === 'unpaired' ? [] : COMPUTERS,
       sessions,
       error: null,
-      volume: { level: 62, muted: false },
       extension: { connected: true, browser: 'Google Chrome' },
       sleep: screen === 'remote-extras' ? { ends_at: Date.now() + 12 * 60_000 } : null,
       features: ['volume', 'sleep', 'open', 'trackpad'],
@@ -127,6 +128,7 @@ export function MockConnectionProvider({ screen, children }: { screen: DemoScree
       synced: true,
       pending: screen === 'match' ? { addr: COMPUTERS[0].addr, name: 'MacBook Air', pin: '482193', fp: FP_MAC, error: null } : null,
       send: noop,
+      optimistic: noop,
       pair: resolved,
       pairManual: noop,
       confirmPair: async () => false,
@@ -139,5 +141,10 @@ export function MockConnectionProvider({ screen, children }: { screen: DemoScree
       setKeepAlive: noop,
     };
   }, [screen]);
-  return <ConnectionContext.Provider value={value}>{children}</ConnectionContext.Provider>;
+  const volume = useMemo(() => createStore<VolumeState | null>({ level: 62, muted: false }), []);
+  return (
+    <ConnectionContext.Provider value={value}>
+      <VolumeContext.Provider value={volume}>{children}</VolumeContext.Provider>
+    </ConnectionContext.Provider>
+  );
 }

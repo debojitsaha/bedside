@@ -13,13 +13,13 @@ import { Card, cn, Screen, Text } from '../components/ui';
 import { useConnection } from '../lib/connection';
 import { demo } from '../lib/demo';
 import { useHaptics } from '../lib/settings';
-import { useRemote } from '../lib/remote';
+import { useVolumeControl } from '../lib/volume';
 import { useTheme } from '../lib/theme';
 
 export function Idle({ onPill }: { onPill: () => void }) {
   const { colors } = useTheme();
   const { computer, extension, features } = useConnection();
-  const remote = useRemote(undefined);
+  const volume = useVolumeControl();
   const { tick } = useHaptics();
   const [search, setSearch] = useState(demo?.screen === 'search');
   const name = computer?.name ?? 'your computer';
@@ -59,7 +59,7 @@ export function Idle({ onPill }: { onPill: () => void }) {
         </PressableScale>
       ) : null}
       <View className="mt-4 flex-1">
-        <TouchArea hint="Volume swipes still work here" onVolume={remote.volume} />
+        <TouchArea hint="Volume swipes still work here" onVolume={volume.step} />
       </View>
       <SearchSheet visible={search} onClose={() => setSearch(false)} />
     </Screen>

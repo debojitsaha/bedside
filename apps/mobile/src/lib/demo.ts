@@ -26,6 +26,8 @@ export const DEMO_SCREENS = [
   'nearby',
   // Motion: the connecting skeleton (shimmer frozen mid-sweep in screenshots).
   'loading',
+  // The remote after the auto-dim timer ran out ("Tap to wake").
+  'dimmed',
 ] as const;
 export type DemoScreen = (typeof DEMO_SCREENS)[number];
 

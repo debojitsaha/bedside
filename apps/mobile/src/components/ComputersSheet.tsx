@@ -179,6 +179,11 @@ export function ComputersSheet({ visible, onClose }: { visible: boolean; onClose
           }}
         />
       </ListGroup>
+      {computers.length ? (
+        <Text size={12} tone="muted" className="ml-4 mt-2">
+          Swipe left on a computer to forget it
+        </Text>
+      ) : null}
       {computer ? (
         <View className="mt-4 flex-row gap-2.5">
           <View className="flex-1">

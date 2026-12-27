@@ -1,10 +1,11 @@
 // The connection's shape and context, apart from the provider so the
 // effects that run inside it (lib/effects.tsx) can use it without an import cycle.
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 import type { ClientMsg, SessionState } from '@bedside/protocol';
 import type { DiscoveredService } from '../../modules/bedside-native';
 import type { Computer } from './storage';
+import type { Store } from './store';
 
 /**
  * unpaired: no computers saved. idle: computers saved, none chosen (the user
@@ -44,7 +45,6 @@ export interface Connection {
   computers: Computer[];
   sessions: SessionState[];
   error: string | null;
-  volume: VolumeState | null;
   extension: ExtensionState | null;
   sleep: SleepState | null;
   /** Optional agent features from welcome: volume, sleep, open, trackpad. */
@@ -58,7 +58,13 @@ export interface Connection {
   /** The first state frame since connecting has arrived. */
   synced: boolean;
   pending: PendingPair | null;
+  /** Never waits: sent now, or held for up to a second while the socket reconnects. */
   send: (m: ClientMsg) => void;
+  /**
+   * Show a change before the computer confirms it (playing, position,
+   * subtitles). It holds until a state frame agrees, or for 2 s at most.
+   */
+  optimistic: (session: string, patch: Partial<SessionState>) => void;
   /** Save a computer from its pairing QR code and switch to it. */
   pair: (c: Computer) => Promise<void>;
   /** Typed pairing, step 1: open the address and show its certificate's match code. */
@@ -81,6 +87,25 @@ export interface Connection {
 }
 
 export const ConnectionContext = createContext<Connection | null>(null);
+
+/**
+ * The computer's volume lives apart from the connection so that the volume
+ * message the computer sends after every change re-renders only what shows it,
+ * not the whole remote.
+ */
+export const VolumeContext = createContext<Store<VolumeState | null> | null>(null);
+
+export function useVolumeStore(): Store<VolumeState | null> {
+  const s = useContext(VolumeContext);
+  if (!s) throw new Error('useVolumeStore outside ConnectionProvider');
+  return s;
+}
+
+/** The volume the computer last reported; null until it does (or without the volume feature). */
+export function useVolume(): VolumeState | null {
+  const s = useVolumeStore();
+  return useSyncExternalStore(s.subscribe, s.get, s.get);
+}
 
 export function useConnection(): Connection {
   const c = useContext(ConnectionContext);

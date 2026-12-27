@@ -84,6 +84,10 @@ export function useSettings(): Settings {
   return s;
 }
 
+/** Ticks closer together than this merge into one (fast swipes and drags). */
+const TICK_GAP_MS = 40;
+let lastTick = 0;
+
 /** Haptic feedback that respects the Haptics setting. tick: buttons; thud: play/pause taps. */
 export function useHaptics() {
   const { haptics } = useSettings();
@@ -91,7 +95,11 @@ export function useHaptics() {
     const on = haptics && Platform.OS !== 'web';
     return {
       tick: () => {
-        if (on) Haptics.selectionAsync().catch(() => {});
+        if (!on) return;
+        const now = Date.now();
+        if (now - lastTick < TICK_GAP_MS) return;
+        lastTick = now;
+        Haptics.selectionAsync().catch(() => {});
       },
       thud: () => {
         if (on) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});

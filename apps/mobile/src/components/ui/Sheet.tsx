@@ -2,8 +2,10 @@
 // grab handle, card background. Tap the backdrop or drag it down to close;
 // dragging up meets rubber-band resistance. Movement runs on the UI thread
 // (the drag writes shared values, no re-renders). Reduce Motion: it fades.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Modal, PanResponder, Pressable, View } from 'react-native';
+// When the keyboard opens for a field in the sheet, the sheet rises with it
+// (same duration as the keyboard) so the field stays in view.
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { Dimensions, Keyboard, Modal, PanResponder, Platform, Pressable, View, type KeyboardEvent } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
@@ -16,6 +18,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { useOverlay } from '../../lib/overlay';
 import { ThemeScope } from '../../lib/theme';
 import { SPRING_SHEET } from '../motion/presets';
 import { Text } from './Text';
@@ -42,8 +45,40 @@ export function Sheet({ visible, onClose, title, dim = 0.5, children }: Props) {
   const h = useSharedValue(screen);
   const y = useSharedValue(screen);
   const shown = useSharedValue(0);
+  /** How far the keyboard lifts the sheet. */
+  const kb = useSharedValue(0);
+  const root = useRef<ComponentRef<typeof View>>(null);
   const live = useRef({ onClose });
   live.current = { onClose };
+  useOverlay(visible);
+
+  // Rise with the keyboard. The lift is how far the keyboard's top cuts into
+  // this screen, so a window the system already resized for it isn't lifted twice.
+  useEffect(() => {
+    if (!mounted) return;
+    const ios = Platform.OS === 'ios';
+    const ease = Easing.bezier(0.17, 0.59, 0.4, 0.77);
+    const onShow = (e: KeyboardEvent) => {
+      const top = e.endCoordinates.screenY;
+      const duration = e.duration || 250;
+      root.current?.measureInWindow((_x, wy, _w, wh) => {
+        const lift = Math.max(0, wy + wh - top - insets.bottom);
+        kb.value = withTiming(lift, { duration, easing: ease });
+      });
+    };
+    const onHide = (e: KeyboardEvent) => {
+      kb.value = withTiming(0, { duration: e?.duration || 220, easing: ease });
+    };
+    const subs = ios
+      ? [Keyboard.addListener('keyboardWillChangeFrame', onShow), Keyboard.addListener('keyboardWillHide', onHide)]
+      : [Keyboard.addListener('keyboardDidShow', onShow), Keyboard.addListener('keyboardDidHide', onHide)];
+    return () => subs.forEach((s) => s.remove());
+  }, [mounted, insets.bottom, kb]);
+
+  // Closing puts the keyboard away with the sheet.
+  useEffect(() => {
+    if (!visible && mounted) Keyboard.dismiss();
+  }, [visible, mounted]);
 
   useEffect(() => {
     if (visible && !mounted) {
@@ -86,12 +121,13 @@ export function Sheet({ visible, onClose, title, dim = 0.5, children }: Props) {
   const backdrop = useAnimatedStyle(() => ({
     opacity: dim * shown.value * Math.min(1, Math.max(0, 1 - y.value / Math.max(1, h.value))),
   }));
-  const sheet = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: y.value }] }));
+  const sheet = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: y.value - kb.value }] }));
 
   if (!mounted) return null;
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={onClose}>
       <ThemeScope style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <View ref={root} pointerEvents="none" collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
         <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#000' }, backdrop]}>
           <Pressable accessibilityLabel="Close" style={{ flex: 1 }} onPress={onClose} />
         </Animated.View>

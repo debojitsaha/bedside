@@ -27,6 +27,9 @@ export function Screen({ children, scroll, className }: Props) {
         // Elastic edges: iOS bounces even when the content fits; Android shows its stretch.
         alwaysBounceVertical
         overScrollMode="always"
+        // A tap on a button while the keyboard is up presses it (and keeps the keyboard).
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
       >
         {children}
       </ScrollView>

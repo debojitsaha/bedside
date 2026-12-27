@@ -2,19 +2,35 @@
 // between paired computers, reconnects, pings, the latest state the computer
 // reports (media sessions, volume, extension, sleep timer), and the computers
 // Bonjour / NSD finds on the Wi-Fi while a screen asks for discovery.
+//
+// Sending never waits: a message goes straight to the native socket (which
+// queues it off the JS thread), or, while a dropped socket comes back, is held
+// for up to a second and sent once the computer says welcome. A watchdog pings
+// every few seconds and reopens a socket that stopped answering, so a
+// half-dead connection doesn't swallow taps until TCP gives up.
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { HostMsg, PROTOCOL_VERSION, type ClientMsg, type SessionState } from '@bedside/protocol';
+import { HostMsg, positionNow, PROTOCOL_VERSION, type ClientMsg, type SessionState } from '@bedside/protocol';
 import { BedsideNative, type DiscoveredService } from '../../modules/bedside-native';
 import { PinnedSocket } from '../../modules/pinned-socket';
 import { agentError, closeReason, isFatal } from './errors';
-import { ConnectionContext, type ExtensionState, type PendingPair, type SleepState, type Status, type VolumeState } from './connectionContext';
+import {
+  ConnectionContext,
+  VolumeContext,
+  type Connection,
+  type ExtensionState,
+  type PendingPair,
+  type SleepState,
+  type Status,
+  type VolumeState,
+} from './connectionContext';
 import { ConnectionEffects } from './effects';
 import { loadActive, loadComputers, saveActive, saveComputers, type Computer } from './storage';
+import { createStore } from './store';
 
-export { ConnectionContext, useConnection } from './connectionContext';
+export { ConnectionContext, useConnection, useVolume, useVolumeStore } from './connectionContext';
 export type { Connection, ExtensionState, PendingPair, SleepState, Status, VolumeState } from './connectionContext';
 
 const BACKOFF = [1000, 2000, 5000, 10000];
@@ -22,6 +38,47 @@ const DEFAULT_PORT = 47900;
 /** How long discovery runs before a saved computer it hasn't seen counts as offline. */
 const DISCOVERY_SETTLE_MS = 5000;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+/** Ping cadence while connected. */
+const PING_MS = 4000;
+/** Nothing heard for this long (two pings unanswered and then some): the socket is dead. */
+const SILENT_MS = 10000;
+/** After a return to the foreground, a ping must be answered within this. */
+const PROBE_MS = 2500;
+/** A connect that hasn't reached welcome by now is retried. */
+const CONNECT_TIMEOUT_MS = 8000;
+/** Messages sent while the socket reconnects are kept this long. */
+const HOLD_MS = 1000;
+const HOLD_MAX = 24;
+/** An optimistic change shows for at most this long without the computer agreeing. */
+const OPTIMISTIC_MS = 2000;
+
+interface Override {
+  patch: Partial<SessionState>;
+  until: number;
+}
+
+/** Keeps the optimistic changes the computer hasn't confirmed yet (and that haven't expired). */
+function settle(over: Record<string, Override>, host: SessionState[], now = Date.now()): Record<string, Override> {
+  const next: Record<string, Override> = {};
+  for (const [id, o] of Object.entries(over)) {
+    if (now > o.until) continue;
+    const h = host.find((s) => s.id === id);
+    if (!h) continue;
+    const mine = { ...h, ...o.patch };
+    const waiting = (Object.keys(o.patch) as (keyof SessionState)[]).some((k) => {
+      if (k === 'at') return false;
+      if (k === 'pos_ms') return Math.abs(positionNow(h, now) - positionNow(mine, now)) > 2500;
+      return h[k] !== o.patch[k];
+    });
+    if (waiting) next[id] = o;
+  }
+  return next;
+}
+
+/** Messages worth sending late; pointer moves and pings go stale at once. */
+function holdable(m: ClientMsg): boolean {
+  return m.t !== 'ping' && m.t !== 'move' && m.t !== 'scroll' && m.t !== 'hello';
+}
 
 /** "192.168.1.20" -> "192.168.1.20:47900"; trims spaces and a pasted scheme. */
 export function normalizeAddr(addr: string): string {
@@ -36,9 +93,10 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [computers, setComputers] = useState<Computer[]>([]);
   const [computer, setComputer] = useState<Computer | null>(null);
   const [status, setStatus] = useState<Status>(PinnedSocket ? 'unpaired' : 'unsupported');
-  const [sessions, setSessions] = useState<SessionState[]>([]);
+  const [hostSessions, setHostSessions] = useState<SessionState[]>([]);
+  const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [error, setError] = useState<string | null>(null);
-  const [volume, setVolume] = useState<VolumeState | null>(null);
+  const volume = useMemo(() => createStore<VolumeState | null>(null), []);
   const [extension, setExtension] = useState<ExtensionState | null>(null);
   const [sleep, setSleep] = useState<SleepState | null>(null);
   const [features, setFeatures] = useState<string[]>([]);
@@ -64,6 +122,14 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const confirmDone = useRef<((ok: boolean) => void) | null>(null);
   /** The computer to go back to if a typed pairing is cancelled. */
   const before = useRef<Computer | null>(null);
+  /** When anything last came in from the computer. */
+  const lastRx = useRef(0);
+  /** A ping sent on return to the foreground, waiting for its answer. */
+  const probeAt = useRef(0);
+  /** When the current connect began (0 once welcome arrives). */
+  const openedAt = useRef(0);
+  /** Sent while the socket was down: flushed after welcome if still fresh. */
+  const held = useRef<{ m: ClientMsg; at: number }[]>([]);
 
   const setPending = useCallback((p: PendingPair | null) => {
     pendingRef.current = p;
@@ -78,13 +144,15 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
 
   const resetLive = useCallback(() => {
     live.current = false;
-    setSessions([]);
-    setVolume(null);
+    held.current = [];
+    setHostSessions([]);
+    setOverrides({});
+    volume.set(null);
     setExtension(null);
     setSleep(null);
     setFeatures([]);
     setSynced(false);
-  }, []);
+  }, [volume]);
 
   /** quiet: a retry or a return from the background; the screen keeps what it shows until the computer answers. */
   const open = useCallback(
@@ -95,6 +163,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       halted.current = false;
       current.current = c;
       lastFp.current = c.fp;
+      openedAt.current = Date.now();
+      probeAt.current = 0;
       if (quiet) live.current = false;
       else {
         resetLive();
@@ -131,6 +201,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     const onWelcome = (msg: Extract<HostMsg, { t: 'welcome' }>) => {
       attempt.current = 0;
       live.current = true;
+      openedAt.current = 0;
       setError(null);
       setStatus('connected');
       setFeatures(msg.features ?? []);
@@ -156,6 +227,30 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           setList(list.current.map((x) => (x.fp === saved.fp ? saved : x)));
         }
       }
+      // Taps made during a brief reconnect still count, if they're recent.
+      const now = Date.now();
+      const fresh = held.current.filter((h) => now - h.at <= HOLD_MS);
+      held.current = [];
+      for (const h of fresh) socket.send(JSON.stringify(h.m));
+    };
+
+    /** The socket closed or went silent: show offline and retry with backoff. */
+    const lost = (reason: string) => {
+      live.current = false;
+      openedAt.current = 0;
+      probeAt.current = 0;
+      const c = current.current;
+      // Closed because the app went to the background: it reopens on return
+      // (unless lock screen controls keep it going there).
+      if (!c || (!foreground.current && !keepAlive.current)) return;
+      setStatus('offline');
+      const why = closeReason(reason);
+      if (why) setError((e) => e ?? why);
+      if (halted.current) return;
+      if (retry.current) clearTimeout(retry.current);
+      const wait = BACKOFF[Math.min(attempt.current, BACKOFF.length - 1)];
+      attempt.current += 1;
+      retry.current = setTimeout(() => open(c, true), wait);
     };
 
     const subs = [
@@ -180,6 +275,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         if (c) hello(c.token ? { token: c.token } : { pin: c.pin });
       }),
       socket.addListener('onMessage', ({ data }) => {
+        lastRx.current = Date.now();
+        probeAt.current = 0;
         let json: unknown;
         try {
           json = JSON.parse(data);
@@ -194,11 +291,12 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
             onWelcome(msg);
             break;
           case 'state':
-            setSessions(msg.sessions);
+            setHostSessions(msg.sessions);
+            setOverrides((o) => (Object.keys(o).length ? settle(o, msg.sessions) : o));
             setSynced(true);
             break;
           case 'volume':
-            setVolume({ level: msg.level, muted: msg.muted });
+            volume.set({ level: msg.level, muted: msg.muted });
             break;
           case 'extension':
             setExtension({ connected: msg.connected, browser: msg.browser });
@@ -233,22 +331,24 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
           finishConfirm(false);
           return;
         }
-        const c = current.current;
-        // Closed because the app went to the background: it reopens on return
-        // (unless lock screen controls keep it going there).
-        if (!c || (!foreground.current && !keepAlive.current)) return;
-        setStatus('offline');
-        const why = closeReason(reason);
-        if (why) setError((e) => e ?? why);
-        if (halted.current) return;
-        const wait = BACKOFF[Math.min(attempt.current, BACKOFF.length - 1)];
-        attempt.current += 1;
-        retry.current = setTimeout(() => open(c, true), wait);
+        lost(reason);
       }),
     ];
     const ping = setInterval(() => {
       if (live.current) socket.send(JSON.stringify({ t: 'ping' }));
-    }, 5000);
+    }, PING_MS);
+    // Watchdog: a socket that stopped answering (Wi-Fi power save, the computer
+    // slept, a NAT dropped it) is closed and reopened, instead of eating taps.
+    const watchdog = setInterval(() => {
+      if (mode.current !== 'remote' || !current.current) return;
+      const now = Date.now();
+      const silent = live.current && now - lastRx.current > SILENT_MS;
+      const probeFailed = live.current && probeAt.current > 0 && now - probeAt.current > PROBE_MS;
+      const stuck = !live.current && openedAt.current > 0 && now - openedAt.current > CONNECT_TIMEOUT_MS;
+      if (!silent && !probeFailed && !stuck) return;
+      socket.close();
+      lost('timed out');
+    }, 1000);
     // Phones suspend us in the background: close cleanly, reconnect on return.
     const appState = AppState.addEventListener('change', (s) => {
       foreground.current = s === 'active';
@@ -257,6 +357,12 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (s === 'active' && c && !live.current && !halted.current) {
         attempt.current = 0;
         open(c, true);
+      } else if (s === 'active' && c && live.current) {
+        // Kept open in the background: check it still answers before trusting it
+        // (and don't count the time asleep as silence).
+        lastRx.current = Date.now();
+        probeAt.current = Date.now();
+        socket.send(JSON.stringify({ t: 'ping' }));
       } else if (s === 'background' && c && !keepAlive.current) {
         live.current = false;
         if (retry.current) clearTimeout(retry.current);
@@ -277,12 +383,42 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       subs.forEach((s) => s.remove());
       appState.remove();
       clearInterval(ping);
+      clearInterval(watchdog);
     };
-  }, [open, setList, setPending, finishConfirm]);
+  }, [open, setList, setPending, finishConfirm, volume]);
 
   const send = useCallback((m: ClientMsg) => {
-    if (live.current) PinnedSocket?.send(JSON.stringify(m));
+    if (live.current) {
+      PinnedSocket?.send(JSON.stringify(m));
+      return;
+    }
+    // Reconnecting: hold it briefly rather than drop the tap.
+    if (mode.current !== 'remote' || !current.current || !holdable(m)) return;
+    const now = Date.now();
+    held.current = [...held.current.filter((h) => now - h.at <= HOLD_MS), { m, at: now }].slice(-HOLD_MAX);
   }, []);
+
+  const optimistic = useCallback((session: string, patch: Partial<SessionState>) => {
+    const until = Date.now() + OPTIMISTIC_MS;
+    setOverrides((o) => ({ ...o, [session]: { patch: { ...o[session]?.patch, ...patch }, until } }));
+    // Drop it when it expires, even if no state frame comes.
+    setTimeout(() => {
+      const now = Date.now();
+      setOverrides((o) => {
+        const keep = Object.entries(o).filter(([, v]) => v.until >= now);
+        return keep.length === Object.keys(o).length ? o : Object.fromEntries(keep);
+      });
+    }, OPTIMISTIC_MS + 50);
+  }, []);
+
+  const sessions = useMemo(() => {
+    const now = Date.now();
+    if (!Object.keys(overrides).length) return hostSessions;
+    return hostSessions.map((s) => {
+      const o = overrides[s.id];
+      return o && now <= o.until ? { ...s, ...o.patch } : s;
+    });
+  }, [hostSessions, overrides]);
 
   const pair = useCallback(
     async (c: Computer) => {
@@ -466,38 +602,71 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     [stop, setList],
   );
 
+  // One value object per change that matters, so consumers don't re-render
+  // on every provider render.
+  const value = useMemo<Connection>(
+    () => ({
+      status,
+      computer,
+      computers,
+      sessions,
+      error,
+      extension,
+      sleep,
+      features,
+      online,
+      discovered,
+      startDiscovery,
+      synced,
+      pending,
+      send,
+      optimistic,
+      pair,
+      pairManual,
+      confirmPair,
+      cancelPair,
+      connectTo,
+      reconnect,
+      disconnect,
+      forget,
+      resume,
+      setKeepAlive,
+    }),
+    [
+      status,
+      computer,
+      computers,
+      sessions,
+      error,
+      extension,
+      sleep,
+      features,
+      online,
+      discovered,
+      startDiscovery,
+      synced,
+      pending,
+      send,
+      optimistic,
+      pair,
+      pairManual,
+      confirmPair,
+      cancelPair,
+      connectTo,
+      reconnect,
+      disconnect,
+      forget,
+      resume,
+      setKeepAlive,
+    ],
+  );
+
   return (
-    <ConnectionContext.Provider
-      value={{
-        status,
-        computer,
-        computers,
-        sessions,
-        error,
-        volume,
-        extension,
-        sleep,
-        features,
-        online,
-        discovered,
-        startDiscovery,
-        synced,
-        pending,
-        send,
-        pair,
-        pairManual,
-        confirmPair,
-        cancelPair,
-        connectTo,
-        reconnect,
-        disconnect,
-        forget,
-        resume,
-        setKeepAlive,
-      }}
-    >
-      {children}
-      <ConnectionEffects />
+    <ConnectionContext.Provider value={value}>
+      <VolumeContext.Provider value={volume}>
+        {children}
+        <ConnectionEffects />
+      </VolumeContext.Provider>
     </ConnectionContext.Provider>
   );
 }

@@ -97,8 +97,11 @@ export function TypeIt({ initialAddr = '', initialPin = '', autoFocus = true, ex
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }));
 
   return (
-    <KeyboardAvoidingView className="flex-1 bg-bg" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <Screen>
+    // The screen shrinks above the keyboard (both platforms: where the system
+    // already resized the window, the overlap is 0 and nothing moves twice) and
+    // scrolls on short phones, so the fields and Connect stay reachable.
+    <KeyboardAvoidingView className="flex-1 bg-bg" behavior="padding">
+      <Screen scroll className="flex-grow">
         <ScreenHeader title="Type it instead" />
         <Text tone="muted" className="mb-6">
           {name ? `Type the PIN from the Bedside menu on ${name}` : 'Both are in the Bedside menu on your computer'}

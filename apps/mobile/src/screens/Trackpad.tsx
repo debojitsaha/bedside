@@ -3,7 +3,7 @@
 // scroll. Left / Right pills click, and the keyboard pill opens a field whose
 // typing goes straight to the computer.
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, PanResponder, Platform, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, PanResponder, TextInput, View } from 'react-native';
 
 import { Icon } from '../components/Icon';
 import { Pill, Screen, ScreenHeader, Text } from '../components/ui';
@@ -129,7 +129,9 @@ export function Trackpad() {
   };
 
   return (
-    <KeyboardAvoidingView className="flex-1 bg-bg" behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    // The trackpad shrinks so the typing field sits right above the keyboard
+    // (both platforms; no double lift where the system resized the window).
+    <KeyboardAvoidingView className="flex-1 bg-bg" behavior="padding">
       <Screen>
         <ScreenHeader title="Trackpad" />
         <View

@@ -21,6 +21,7 @@ import { Screen, Text } from '../components/ui';
 import { useConnection } from '../lib/connection';
 import { demo } from '../lib/demo';
 import { useRemote } from '../lib/remote';
+import { useVolumeControl } from '../lib/volume';
 
 /** Redraws twice a second so the position moves between state frames. */
 function LiveScrubber({ session }: { session: SessionState }) {
@@ -45,13 +46,14 @@ function LiveScrubber({ session }: { session: SessionState }) {
 const DEMO_SHEETS: string[] = ['speed', 'audio', 'upnext'];
 
 export function Remote({ onPill }: { onPill: () => void }) {
-  const { computer, sessions, volume } = useConnection();
+  const { computer, sessions } = useConnection();
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState<ExtraSheet | null>(() => (demo && DEMO_SHEETS.includes(demo.screen) ? (demo.screen as ExtraSheet) : null));
   const close = () => setSheet(null);
   const index = Math.max(0, sessions.findIndex((s) => s.id === selected));
   const session = sessions[index];
   const remote = useRemote(session);
+  const volume = useVolumeControl();
   if (!session) return null;
 
   return (
@@ -76,9 +78,9 @@ export function Remote({ onPill }: { onPill: () => void }) {
         hint={`Tap · swipe ← → ${remote.jumpMs / 1000} s · ↑ ↓ volume`}
         onTap={remote.toggle}
         onSeek={remote.seekBy}
-        onVolume={remote.volume}
+        onVolume={volume.step}
       />
-      <VolumeBar volume={volume} onStep={remote.volume} />
+      <VolumeBar control={volume} />
       <SpeedSheet session={session} visible={sheet === 'speed'} onClose={close} />
       <AudioSheet session={session} visible={sheet === 'audio'} onClose={close} />
       <UpNextSheet session={session} visible={sheet === 'upnext'} onClose={close} />
