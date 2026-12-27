@@ -71,6 +71,7 @@
     ['mac', 'Bedside-mac.zip', 'Mac', 'Menu bar app, Apple silicon, macOS 13 or later'],
     ['windows', 'Bedside-windows.zip', 'Windows', 'Tray app for Windows 10 and 11'],
     ['extension', 'Bedside-extension.zip', 'Chrome extension', 'For Chrome, Edge or Brave: artwork, skip intro, subtitles'],
+    ['extension-firefox', 'Bedside-extension-firefox.xpi', 'Firefox extension', 'The same extension, signed by Mozilla for Firefox'],
     ['iphone', 'Bedside-iphone.ipa', 'iPhone', 'Install with Sideloadly and your Apple ID'],
     ['iphone-extras', 'Bedside-iphone-extras.ipa', 'iPhone extras', 'iPhone app plus widget, Siri shortcuts and Apple Watch'],
     ['android', 'Bedside-android.apk', 'Android', 'Open it on the phone to install'],
@@ -78,11 +79,12 @@
 
   // A first guess from this device, worked out here and never sent anywhere.
   const ua = navigator.userAgent;
+  const extension = /Firefox\//.test(ua) ? 'extension-firefox' : 'extension';
   const guess =
     /Android/.test(ua) ? ['android'] :
     /iPhone|iPad|iPod/.test(ua) ? ['iphone'] :
-    /Windows/.test(ua) ? ['windows', 'extension', 'android'] :
-    /Mac OS X|Macintosh/.test(ua) ? ['mac', 'extension', 'iphone'] : [];
+    /Windows/.test(ua) ? ['windows', extension, 'android'] :
+    /Mac OS X|Macintosh/.test(ua) ? ['mac', extension, 'iphone'] : [];
 
   // ---------------------------------------------------------------- state
   const q = new URLSearchParams(location.search);

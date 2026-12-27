@@ -40,6 +40,7 @@ jobs:
   extension:
     if: github.event_name == 'push'
     uses: ./.github/workflows/build-extension.yml
+    secrets: inherit
   android:
     if: github.event_name == 'push'
     uses: ./.github/workflows/build-android.yml
@@ -91,6 +92,12 @@ jobs:
           cp "$A/bedside-macos/bedside-macos.zip" out/Bedside-mac.zip
           (cd "$A/bedside-windows" && zip -qr "$GITHUB_WORKSPACE/out/Bedside-windows.zip" .)
           (cd "$A/bedside-extension" && zip -qr "$GITHUB_WORKSPACE/out/Bedside-extension.zip" .)
+          # Only a Mozilla-signed xpi goes out; an unsigned test build has another name.
+          if [ -f "$A/bedside-extension-firefox/Bedside-extension-firefox.xpi" ]; then
+            cp "$A/bedside-extension-firefox/Bedside-extension-firefox.xpi" out/
+          else
+            echo "::warning::No signed Firefox extension in the build, so the release has no Bedside-extension-firefox.xpi."
+          fi
       - name: Bundles
         run: |
           set -euo pipefail
@@ -140,6 +147,8 @@ jobs:
           v="${TAG#v}"
           awk -v h="## [$v]" 'index($0, "## ") == 1 { if (p) exit; if (index($0, h) == 1) { p = 1; next } } p' CHANGELOG.md > notes.md
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+          firefox=""
+          if [ -f out/Bedside-extension-firefox.xpi ]; then firefox=" Bedside-extension-firefox.xpi,"; fi
           cat >> notes.md <<EOF
 
           ### Download
@@ -150,7 +159,7 @@ jobs:
           | [Bedside-windows-bundle.zip]($base/Bedside-windows-bundle.zip) | Windows app, browser extension, Android app |
           | [Bedside-all.zip]($base/Bedside-all.zip) | Everything below |
 
-          Single files: Bedside-mac.zip, Bedside-windows.zip, Bedside-extension.zip, Bedside-iphone.ipa, Bedside-iphone-extras.ipa, Bedside-android.apk. Checksums in SHA256SUMS.txt. Install steps: [README](https://github.com/${GITHUB_REPOSITORY}#install).
+          Single files: Bedside-mac.zip, Bedside-windows.zip, Bedside-extension.zip,${firefox} Bedside-iphone.ipa, Bedside-iphone-extras.ipa, Bedside-android.apk. Checksums in SHA256SUMS.txt. Install steps: [README](https://github.com/${GITHUB_REPOSITORY}#install).
           EOF
           cat notes.md
       - uses: softprops/action-gh-release@v3
