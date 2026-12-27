@@ -1,0 +1,48 @@
+name: release
+# Push a tag like v1.0.0 to build every installer and publish them on a
+# GitHub Release. Older releases stay up, so rolling back means installing
+# the files from an earlier release.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    uses: ./.github/workflows/build-windows.yml
+  macos:
+    uses: ./.github/workflows/build-macos.yml
+  extension:
+    uses: ./.github/workflows/build-extension.yml
+  android:
+    uses: ./.github/workflows/build-android.yml
+  ios:
+    uses: ./.github/workflows/build-ios.yml
+  ios-extras:
+    uses: ./.github/workflows/build-ios-extras.yml
+
+  publish:
+    needs: [windows, macos, extension, android, ios, ios-extras]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Name the files after the version
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          mkdir out
+          cp artifacts/bedside-ios/bedside.ipa "out/Bedside-$v-iphone.ipa"
+          cp artifacts/bedside-ios-extras/bedside-extras.ipa "out/Bedside-$v-iphone-extras.ipa"
+          cp artifacts/bedside-android/bedside-android.apk "out/Bedside-$v-android.apk"
+          cp artifacts/bedside-macos/bedside-macos.zip "out/Bedside-$v-mac.zip"
+          (cd artifacts/bedside-windows && zip -qr "../../out/Bedside-$v-windows.zip" .)
+          (cd artifacts/bedside-extension && zip -qr "../../out/Bedside-$v-extension.zip" .)
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          ls -la out
+      - uses: softprops/action-gh-release@v3
+        with:
+          files: out/*
+          generate_release_notes: true

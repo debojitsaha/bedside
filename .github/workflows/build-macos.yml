@@ -10,14 +10,14 @@ jobs:
   macos:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p bedside-agent
       - run: scripts/fetch-mediaremote-adapter.sh
       - run: scripts/macos/package-app.sh
       - run: cd dist && ditto -c -k --keepParent Bedside.app bedside-macos.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bedside-macos
           path: dist/bedside-macos.zip

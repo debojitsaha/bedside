@@ -1,12 +1,10 @@
 name: build
 # Every installer at once: runs build-windows, build-macos, build-extension,
 # build-android and build-ios side by side. Run it from the Actions tab
-# ("Run workflow"), or push a tag like v0.1.0. Files appear under the run's
-# Artifacts for 14 days.
+# ("Run workflow"). Files appear under the run's Artifacts for 14 days.
+# Tagged releases (kept for good) come from release.yml.
 on:
   workflow_dispatch:
-  push:
-    tags: ['v*']
 
 jobs:
   windows:

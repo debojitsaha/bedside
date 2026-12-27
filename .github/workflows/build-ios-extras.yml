@@ -5,6 +5,7 @@ name: build-ios-extras
 # run's Artifacts for 14 days.
 on:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   ios:
@@ -12,9 +13,9 @@ jobs:
     # from your Mac with xtool (or Sideloadly): see the README.
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -41,7 +42,7 @@ jobs:
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Bedside.app Payload/
           zip -qry ../../../bedside-extras.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bedside-ios-extras
           path: bedside-extras.ipa
