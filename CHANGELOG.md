@@ -18,6 +18,11 @@ To roll back, install the files from an earlier release.
 - Groundwork for controlling Android TV, Google TV and the Airtel Xstream Box from the phone, see
   [`docs/TV.md`](docs/TV.md). It isn't in the app yet (#8, #9).
 
+### Changed
+
+- One iPhone file: **Bedside-iphone.ipa** now includes the home screen widget, Siri shortcuts and
+  the Apple Watch app, and Bedside-iphone-extras.ipa is gone.
+
 ### Fixed
 
 - The play/pause button on the lock screen (iPhone) and in the media notification (Android) now

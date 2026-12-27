@@ -32,8 +32,7 @@ plus the browser extension. You can also pick files on the [download page](https
 | [Bedside-windows.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-windows.zip) | bedside-agent.exe, LICENSE, NOTICE (Windows 10 or 11) | Windows |
 | [Bedside-extension.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-extension.zip) | Browser extension for Chrome, Edge and Brave | Any computer |
 | [Bedside-extension-firefox.xpi](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-extension-firefox.xpi) | Browser extension for Firefox 140 or later | Any computer |
-| [Bedside-iphone.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone.ipa) | iPhone app | iPhone |
-| [Bedside-iphone-extras.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone-extras.ipa) | iPhone app plus home screen widget, Siri shortcuts and Apple Watch app | iPhone |
+| [Bedside-iphone.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone.ipa) | iPhone app with the home screen widget, Siri shortcuts and Apple Watch app | iPhone |
 | [Bedside-android.apk](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-android.apk) | Android app | Android |
 
 Older versions are on the [Releases](https://github.com/debojitsaha/bedside/releases) page; what changed is in the [CHANGELOG](CHANGELOG.md).
@@ -135,9 +134,6 @@ iOS only runs apps signed for your device, so you sign the `.ipa` with your own 
    **Developer Mode** (Settings → Privacy & Security) when iOS asks.
 3. With a free Apple ID the app runs for 7 days; install it again after that.
 
-**Bedside-iphone-extras.ipa** adds the home screen widget, Siri shortcuts and the Apple Watch app.
-If Sideloadly can't sign it with your Apple ID, use the plain one.
-
 ### Android
 
 Download **Bedside-android.apk** on the phone, open it and allow installing from your browser or
@@ -216,7 +212,7 @@ Ports: 47900 (phones), 127.0.0.1:47901 (extension bridge). The extension ID is f
 `bealmpllgnaialbgagbpdhkheeanjifi`.
 
 CI: each platform has its own workflow (**build-windows**, **build-macos**, **build-extension**,
-**build-android**, **build-ios**, **build-ios-extras**; **build** runs them all). Pushing a tag like
+**build-android**, **build-ios**; **build** runs them all). Pushing a tag like
 `v1.0.0` runs **release**, which builds everything and publishes the files above on a GitHub Release.
 **pages** publishes the website and screen gallery from `site/`.
 
