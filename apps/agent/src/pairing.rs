@@ -72,12 +72,22 @@ impl Pairing {
         Ok(token)
     }
 
+    /// Revokes every paired phone: their tokens stop working, and each one
+    /// has to pair again with the PIN. Returns how many there were.
+    pub fn forget_all(&self) -> usize {
+        let mut devices = self.devices.lock().unwrap();
+        let n = devices.len();
+        devices.clear();
+        self.save(&devices);
+        n
+    }
+
     fn save(&self, devices: &HashMap<String, String>) {
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Ok(s) = serde_json::to_string_pretty(devices)
-            && let Err(e) = std::fs::write(&self.path, s)
+            && let Err(e) = crate::identity::write_private(&self.path, s.as_bytes())
         {
             eprintln!("could not save paired devices: {e}");
         }
@@ -104,5 +114,20 @@ mod tests {
         // A device that already paired still gets in by token.
         p.devices.lock().unwrap().insert("tok".into(), "old phone".into());
         assert_eq!(p.authorize("old phone", None, Some("tok")).unwrap(), "tok");
+    }
+
+    #[test]
+    fn forgotten_tokens_stop_working() {
+        let p = Pairing {
+            pin: "123456".into(),
+            path: std::env::temp_dir().join(format!("bedside-test-forget-{}.json", std::process::id())),
+            devices: Mutex::new(HashMap::new()),
+            accepts_pin: true,
+            guesses: Mutex::new((0, None)),
+        };
+        let token = p.authorize("phone", Some("123456"), None).unwrap();
+        assert_eq!(p.forget_all(), 1);
+        assert!(p.authorize("phone", None, Some(&token)).is_err());
+        let _ = std::fs::remove_file(&p.path);
     }
 }

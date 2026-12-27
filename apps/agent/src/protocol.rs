@@ -201,11 +201,16 @@ pub enum HostMsg {
 
 pub const PROTOCOL_VERSION: u32 = 1;
 
-/// Short code both sides show so a person can confirm the certificate:
-/// the first 8 hex digits of its fingerprint, "7F3A-91C2".
+/// Code both sides show so a person can confirm the certificate: the first
+/// 16 hex digits (64 bits) of its fingerprint, "7F3A-91C2-DEAD-BEEF".
+/// 64 bits keeps a forged certificate with the same code out of reach.
 pub fn match_code(fp: &str) -> String {
-    let hex: String = fp.chars().filter(char::is_ascii_hexdigit).take(8).collect::<String>().to_ascii_uppercase();
-    if hex.len() == 8 { format!("{}-{}", &hex[..4], &hex[4..]) } else { String::new() }
+    let hex: String = fp.chars().filter(char::is_ascii_hexdigit).take(16).collect::<String>().to_ascii_uppercase();
+    if hex.len() == 16 {
+        format!("{}-{}-{}-{}", &hex[..4], &hex[4..8], &hex[8..12], &hex[12..])
+    } else {
+        String::new()
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -241,8 +246,9 @@ mod tests {
 
     #[test]
     fn match_code_matches_the_phone() {
-        assert_eq!(match_code("7f3a91c2deadbeef"), "7F3A-91C2");
-        assert_eq!(match_code("7F:3A:91:C2:00"), "7F3A-91C2");
+        assert_eq!(match_code("7f3a91c2deadbeef0011"), "7F3A-91C2-DEAD-BEEF");
+        assert_eq!(match_code("7F:3A:91:C2:DE:AD:BE:EF:00"), "7F3A-91C2-DEAD-BEEF");
+        assert_eq!(match_code("7f3a91c2"), "");
         assert_eq!(match_code("abc"), "");
     }
 

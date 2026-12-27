@@ -181,8 +181,8 @@ New local Expo module, JS API in `modules/bedside-native/index.ts`, optional on 
 Phase 1
 - Rename visible strings to Bedside (tray title "Bedside · <host>", tooltip, quit item
   "Quit Bedside", pairing page). Menu, top to bottom: "Bedside · <name>"; "Address
-  <ip>"; "PIN <pin> · Match code <XXXX-XXXX>" (first 8 hex of cert fp, uppercase);
-  "Show Pairing Code…"; separator; "● <phone name> connected" per connected phone or
+  <ip>"; "PIN <pin> · Match code <XXXX-XXXX-XXXX-XXXX>" (first 16 hex of cert fp, uppercase);
+  "Show Pairing Code…"; "Forget Paired Phones…"; separator; "● <phone name> connected" per connected phone or
   "No phone connected"; "● Browser extension connected/not connected"; accessibility item
   when needed (mac); separator; "Start Automatically"; "Version x"; separator; "Quit Bedside".
 - Pairing page (served/opened by Show Pairing Code): Bedside style (Plus Jakarta Sans

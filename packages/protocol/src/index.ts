@@ -190,10 +190,14 @@ export interface PairingLink {
   fp: string;
 }
 
-/** Short code both sides show so a person can confirm the certificate: first 8 hex of fp, "7F3A-91C2". */
+/**
+ * Code both sides show so a person can confirm the certificate: the first 16
+ * hex digits (64 bits) of fp, "7F3A-91C2-DEAD-BEEF". 64 bits keeps a forged
+ * certificate with the same code out of reach.
+ */
 export function matchCode(fp: string): string {
-  const h = fp.replace(/[^0-9a-f]/gi, '').slice(0, 8).toUpperCase();
-  return h.length === 8 ? `${h.slice(0, 4)}-${h.slice(4)}` : '';
+  const h = fp.replace(/[^0-9a-f]/gi, '').slice(0, 16).toUpperCase();
+  return h.length === 16 ? (h.match(/.{4}/g) ?? []).join('-') : '';
 }
 
 export function parsePairingLink(url: string): PairingLink | null {

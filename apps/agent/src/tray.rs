@@ -85,12 +85,25 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
             Event::UserEvent(UiEvent::Menu(e)) => {
                 let Some(ui) = ui.as_mut() else { return };
                 if e.id == ui.quit.id() {
-                    if confirm_quit() {
+                    if confirm(
+                        "Quit Bedside?",
+                        "Your phone won't be able to control this computer until you open Bedside again.",
+                        "Quit",
+                    ) {
                         host.shutdown();
                         *control_flow = ControlFlow::Exit;
                     }
                 } else if e.id == ui.show_qr.id() {
                     show_pairing_page(&host);
+                } else if e.id == ui.forget.id() {
+                    if confirm(
+                        "Forget paired phones?",
+                        "Every phone paired with this computer loses access, including any lost phone. Each one has to pair again with the PIN.",
+                        "Forget",
+                    ) {
+                        let n = host.forget_phones();
+                        eprintln!("forgot {n} paired phone(s)");
+                    }
                 } else if e.id == ui.login.id() {
                     ui.toggle_login();
                 } else if e.id == ui.allow_accessibility.id() {
@@ -118,6 +131,7 @@ struct TrayUi {
     phone_lines: Vec<MenuItem>,
     browser: MenuItem,
     show_qr: MenuItem,
+    forget: MenuItem,
     login: CheckMenuItem,
     quit: MenuItem,
     auto_launch: Option<AutoLaunch>,
@@ -135,6 +149,7 @@ impl TrayUi {
             None,
         );
         let show_qr = MenuItem::new("Show Pairing Code…", true, None);
+        let forget = MenuItem::new("Forget Paired Phones…", true, None);
         let warning = MenuItem::new("", false, None);
         let browser = MenuItem::new(extension_text(false), false, None);
         let enabled = auto_launch.as_ref().is_some_and(|a| a.is_enabled().unwrap_or(false));
@@ -153,6 +168,7 @@ impl TrayUi {
             &address,
             &pin,
             &show_qr,
+            &forget,
             &PredefinedMenuItem::separator(),
             &browser,
             &PredefinedMenuItem::separator(),
@@ -182,6 +198,7 @@ impl TrayUi {
             phone_lines: Vec::new(),
             browser,
             show_qr,
+            forget,
             login,
             quit,
             auto_launch,
@@ -277,27 +294,28 @@ impl TrayUi {
     }
 }
 
-/// Asks before quitting, since phones lose this computer until Bedside opens
-/// again. Called on the main thread, as macOS needs for its alert; the
+/// Asks before a step the person can't undo from the phone, like quitting
+/// (phones lose this computer until Bedside opens again) or forgetting the
+/// paired phones. Called on the main thread, as macOS needs for its alert; the
 /// dialog is modal and the event loop holds its events until it closes.
 #[cfg(any(target_os = "macos", windows))]
-fn confirm_quit() -> bool {
+fn confirm(title: &str, description: &str, action: &str) -> bool {
     use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
     let answer = MessageDialog::new()
-        .set_title("Quit Bedside?")
-        .set_description("Your phone won't be able to control this computer until you open Bedside again.")
-        .set_buttons(MessageButtons::OkCancelCustom("Quit".into(), "Cancel".into()))
+        .set_title(title)
+        .set_description(description)
+        .set_buttons(MessageButtons::OkCancelCustom(action.into(), "Cancel".into()))
         .show();
     // Windows' plain message box has no custom labels: it says OK and Cancel.
     match answer {
         MessageDialogResult::Ok => true,
-        MessageDialogResult::Custom(label) => label == "Quit",
+        MessageDialogResult::Custom(label) => label == action,
         _ => false,
     }
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
-fn confirm_quit() -> bool {
+fn confirm(_title: &str, _description: &str, _action: &str) -> bool {
     true
 }
 
@@ -326,8 +344,11 @@ fn show_pairing_page(host: &Host) {
     let Ok(code) = qrcode::QrCode::new(url.as_bytes()) else { return };
     let svg = code.render::<qrcode::render::svg::Color>().min_dimensions(240, 240).quiet_zone(false).build();
     let page = pairing_page(&host.name, &svg, &address, &host.pairing.pin, &match_code(&host.identity.fingerprint));
-    let path = std::env::temp_dir().join("bedside-pair.html");
-    if let Err(e) = std::fs::write(&path, page) {
+    // In this user's own config folder, readable by no one else: the page
+    // holds the PIN, so it must not sit in the shared temp folder.
+    let dir = crate::identity::config_dir();
+    let path = dir.join("pair.html");
+    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| crate::identity::write_private(&path, page.as_bytes())) {
         eprintln!("couldn't write pairing page: {e}");
         return;
     }
@@ -357,7 +378,8 @@ fn pairing_page(name: &str, qr_svg: &str, address: &str, pin: &str, matching: &s
   .qr {{ background: #fff; border-radius: 22px; padding: 18px; display: inline-block; }}
   .qr svg {{ display: block; width: 240px; height: 240px; }}
   .hint {{ color: var(--muted); font-size: 13px; margin: 14px 4px 2px; }}
-  .facts {{ display: grid; grid-template-columns: 1.3fr 1fr 1.3fr; gap: 12px; margin-top: 12px; }}
+  .facts {{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-top: 12px; }}
+  .fact.wide {{ grid-column: 1 / -1; }}
   .fact {{ background: var(--card); border-radius: 24px; padding: 14px 12px; text-align: left; min-width: 0; }}
   .label {{ color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }}
   .value {{ font-size: 16px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }}
@@ -375,7 +397,7 @@ fn pairing_page(name: &str, qr_svg: &str, address: &str, pin: &str, matching: &s
   <div class="facts">
     <div class="fact"><div class="label">Address</div><div class="value">{address}</div></div>
     <div class="fact"><div class="label">PIN</div><div class="value big">{pin}</div></div>
-    <div class="fact"><div class="label">Match</div><div class="value big">{matching}</div></div>
+    <div class="fact wide"><div class="label">Match code</div><div class="value big">{matching}</div></div>
   </div>
   <p class="note">Your phone shows the same match code when it's talking to this computer.</p>
 </main>
@@ -490,10 +512,10 @@ mod tests {
 
     #[test]
     fn pairing_page_shows_the_codes() {
-        let page = pairing_page("Debo's <Mac>", "<svg></svg>", "192.168.1.5", "123456", "7F3A-91C2");
+        let page = pairing_page("Debo's <Mac>", "<svg></svg>", "192.168.1.5", "123456", "7F3A-91C2-DEAD-BEEF");
         assert!(page.contains("Pair with Bedside"));
         assert!(page.contains("Debo's &lt;Mac&gt;"));
-        assert!(page.contains(">123456<") && page.contains(">7F3A-91C2<") && page.contains(">192.168.1.5<"));
+        assert!(page.contains(">123456<") && page.contains(">7F3A-91C2-DEAD-BEEF<") && page.contains(">192.168.1.5<"));
         assert!(page.contains("viewBox=\"0 0 512 512\""));
     }
 }
