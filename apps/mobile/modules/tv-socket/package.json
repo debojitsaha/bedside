@@ -1,0 +1,9 @@
+{
+  "name": "tv-socket",
+  "version": "0.1.0",
+  "description": "TLS socket with a client certificate, for the Android TV Remote protocol",
+  "license": "Apache-2.0",
+  "author": "bedside",
+  "homepage": "https://github.com/debojitsaha/bedside",
+  "main": "index.ts"
+}
