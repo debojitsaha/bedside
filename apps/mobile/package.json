@@ -1,6 +1,6 @@
 {
   "name": "@bedside/mobile",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "main": "index.js",
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",

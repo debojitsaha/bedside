@@ -1,6 +1,7 @@
 // Audio language (cap `audio`): the site's tracks, a tick on the one playing.
+// A pick moves the tick at once; the next state frame confirms it.
 import type { SessionState } from '@bedside/protocol';
-import { useConnection } from '../../lib/connectionContext';
+import { useRemote } from '../../lib/remote';
 import { useHaptics } from '../../lib/settings';
 import { useTheme } from '../../lib/theme';
 import { Icon } from '../Icon';
@@ -9,7 +10,7 @@ import { SheetTitle } from './SheetTitle';
 
 export function AudioSheet({ session, visible, onClose }: { session: SessionState; visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
-  const { send } = useConnection();
+  const remote = useRemote(session);
   const { tick } = useHaptics();
   const tracks = session.audio_tracks ?? [];
   return (
@@ -24,7 +25,7 @@ export function AudioSheet({ session, visible, onClose }: { session: SessionStat
               right={t.active ? <Icon name="tick" size={22} color={colors.accent} /> : undefined}
               onPress={() => {
                 tick();
-                if (!t.active) send({ t: 'media', session: session.id, action: 'set_audio', value: t.id });
+                if (!t.active) remote.media('set_audio', { value: t.id });
                 onClose();
               }}
             />

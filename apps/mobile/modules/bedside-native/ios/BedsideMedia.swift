@@ -4,6 +4,16 @@
 // 1 s silent file loops while either is on (UIBackgroundModes "audio" keeps the
 // app, and with it the socket, alive in the background).
 //
+// iOS takes the lock screen's play / pause state from whether the app is really
+// playing audio, and ignores MPNowPlayingInfoPropertyPlaybackRate while it is
+// (MPNowPlayingInfoCenter.playbackState is macOS-only). So with lock screen
+// controls alone, the silent loop follows the computer: it plays while the
+// computer plays and pauses while it's paused, with the audio session left
+// active so the app stays the Now Playing app. A lock screen command that comes
+// while it's paused (the app may have been suspended) starts it again first, so
+// the app stays awake to send the command. With volume buttons on the loop has
+// to keep running, and the lock screen can then show "playing" while paused.
+//
 // Audio session category: .playback. With lock screen controls on, the session
 // is NOT mixable: iOS never makes an app with a .mixWithOthers session the Now
 // Playing app, so MPNowPlayingInfoCenter and MPRemoteCommandCenter would do
@@ -21,6 +31,10 @@ final class BedsideMedia: NSObject {
   private var volumeEnabled = false
   private var player: AVAudioPlayer?
   private var interruptionObserver: NSObjectProtocol?
+  /// Whether the computer's player is playing, from the last setNowPlaying.
+  private var remotePlaying = false
+  /// A lock screen command woke the loop until then (see wakeForCommand).
+  private var awakeUntil = Date.distantPast
 
   // Now playing
   private var commandTargets: [(MPRemoteCommand, Any)] = []
@@ -72,12 +86,45 @@ final class BedsideMedia: NSObject {
     } catch {
       NSLog("bedside: audio session: \(error.localizedDescription)")
     }
-    if player == nil {
-      player = Self.makeSilentPlayer()
+    syncSilence()
+  }
+
+  /// Volume buttons need the loop always; lock screen controls only while the
+  /// computer plays (or a command just woke the app).
+  private var wantsSilence: Bool {
+    volumeEnabled || (remoteEnabled && (remotePlaying || awakeUntil > Date()))
+  }
+
+  /// Plays or pauses the silent loop to match wantsSilence. The audio session stays
+  /// active while paused, so the app stays the Now Playing app.
+  private func syncSilence() {
+    guard remoteEnabled || volumeEnabled else { return }
+    if wantsSilence {
+      if player == nil {
+        player = Self.makeSilentPlayer()
+      }
+      if let player, !player.isPlaying {
+        player.play()
+      }
+    } else if let player, player.isPlaying {
+      player.pause()
     }
-    if let player, !player.isPlaying {
-      player.play()
-    }
+  }
+
+  /// A lock screen command while the loop is paused: the app may have just been
+  /// resumed from suspension, so play the loop to stay awake while the command
+  /// reaches the computer. The next now playing update (or this timer) puts the
+  /// loop back in step with the computer.
+  private func wakeForCommand() {
+    guard remoteEnabled, player?.isPlaying != true else { return }
+    stayAwake(4)
+  }
+
+  /// Plays the loop for at least `seconds`, then back in step with the computer.
+  private func stayAwake(_ seconds: TimeInterval) {
+    awakeUntil = max(awakeUntil, Date().addingTimeInterval(seconds))
+    syncSilence()
+    DispatchQueue.main.asyncAfter(deadline: .now() + seconds + 0.1) { [weak self] in self?.syncSilence() }
   }
 
   private func handleInterruption(_ note: Notification) {
@@ -145,7 +192,12 @@ final class BedsideMedia: NSObject {
       UIApplication.shared.endReceivingRemoteControlEvents()
     }
     updateAudio()
-    if on { publish() }
+    if on {
+      // iOS makes an app the Now Playing app once it plays audio: play the loop
+      // for a moment even if the computer is paused, so the controls show.
+      stayAwake(2)
+      publish()
+    }
   }
 
   private func addCommands() {
@@ -153,6 +205,7 @@ final class BedsideMedia: NSObject {
     func bind(_ command: MPRemoteCommand, _ name: String) {
       command.isEnabled = true
       let token = command.addTarget { [weak self] _ in
+        self?.wakeForCommand()
         self?.emit("onRemoteCommand", ["command": name])
         return .success
       }
@@ -172,6 +225,7 @@ final class BedsideMedia: NSObject {
     seek.isEnabled = true
     let token = seek.addTarget { [weak self] event in
       guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+      self?.wakeForCommand()
       self?.emit("onRemoteCommand", ["command": "seek_to", "positionMs": event.positionTime * 1000])
       return .success
     }
@@ -198,6 +252,7 @@ final class BedsideMedia: NSObject {
       d[MPMediaItemPropertyArtist] = subtitle
     }
     current = d
+    remotePlaying = info.playing
     let key = (info.artworkUrl?.isEmpty ?? true) ? nil : info.artworkUrl
     if key != artworkKey {
       artworkKey = key
@@ -205,6 +260,7 @@ final class BedsideMedia: NSObject {
       if let key { loadArtwork(key) }
     }
     publish()
+    syncSilence()
   }
 
   func clearNowPlaying() {
@@ -218,7 +274,8 @@ final class BedsideMedia: NSObject {
     guard remoteEnabled, !current.isEmpty else { return }
     var d = current
     if let artwork { d[MPMediaItemPropertyArtwork] = artwork }
-    // On iOS the playing / paused state comes from the playback rate in the info.
+    // The rate (1 or 0) with the elapsed time lets the lock screen run the clock;
+    // the play / pause button itself follows the silent loop (see syncSilence).
     MPNowPlayingInfoCenter.default().nowPlayingInfo = d
   }
 

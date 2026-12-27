@@ -14,6 +14,7 @@ import LSkipForward from 'lucide-react-native/icons/skip-forward';
 import LSkipBack from 'lucide-react-native/icons/skip-back';
 import LCaptions from 'lucide-react-native/icons/captions';
 import LMaximize from 'lucide-react-native/icons/maximize';
+import LMinimize from 'lucide-react-native/icons/minimize';
 import LPointer from 'lucide-react-native/icons/pointer';
 import LVolume1 from 'lucide-react-native/icons/volume-1';
 import LVolume2 from 'lucide-react-native/icons/volume-2';
@@ -75,6 +76,7 @@ const LUCIDE: Record<IconName, LucideIcon> = {
   prev: LSkipBack,
   cc: LCaptions,
   full: LMaximize,
+  fullx: LMinimize,
   tap: LPointer,
   vd: LVolume1,
   vu: LVolume2,

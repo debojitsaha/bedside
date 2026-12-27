@@ -25,6 +25,7 @@ const ICONS = {
   prev: ['skip_previous'],
   cc: ['subtitles'],
   full: ['fullscreen'],
+  fullx: ['fullscreen_exit'],
   tap: ['touch_app'],
   vd: ['volume_down'],
   vu: ['volume_up'],

@@ -3,6 +3,10 @@
 // shows at once, a tick every 10 %. The controller sends at most 8 levels a
 // second and the final one on release. Agents without the volume feature get
 // no slider (they can't take a level): the buttons send the media keys.
+// The bar shows the computer's real volume: a skeleton until its first report
+// (never a made-up level), and while it's muted the down button turns into the
+// mute icon in accent and the slider dims. Hold down to mute: it flips at once
+// and holds until a report agrees (2 s at most, then the computer's word wins).
 import { useEffect, useRef, useState } from 'react';
 import { PanResponder, Pressable, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -12,11 +16,13 @@ import { useHaptics } from '../../lib/settings';
 import { useTheme } from '../../lib/theme';
 import type { VolumeControl } from '../../lib/volume';
 import { Icon } from '../Icon';
-import { SPRING_PRESS, SPRING_SNAP } from '../motion';
+import { Skeleton, SPRING_PRESS, SPRING_SNAP } from '../motion';
 import { Text } from '../ui';
 
 const STRIP = 40;
 const THUMB = 18;
+/** A mute guess shows for at most this long without the computer agreeing. */
+const MUTE_HOLD_MS = 2000;
 
 function Slider({ control, muted, level, onStart }: { control: VolumeControl; muted: boolean; level: number; onStart: () => void }) {
   const { colors } = useTheme();
@@ -72,14 +78,14 @@ function Slider({ control, muted, level, onStart }: { control: VolumeControl; mu
   return (
     <View
       className="mx-2 flex-1 justify-center"
-      style={{ height: STRIP }}
+      style={{ height: STRIP, opacity: muted ? 0.45 : 1 }}
       onLayout={(e) => {
         width.value = Math.max(1, e.nativeEvent.layout.width);
       }}
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel="Volume"
-      accessibilityValue={{ min: 0, max: 100, now: Math.round(level) }}
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(level), text: muted ? 'Muted' : undefined }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={(e) => control.step(e.nativeEvent.actionName === 'increment')}
       {...responder.panHandlers}
@@ -102,20 +108,32 @@ export function VolumeBar({ control }: { control: VolumeControl }) {
   const { colors } = useTheme();
   const { tick, thud } = useHaptics();
   const volume = useVolume();
-  // Mute shows at once; the computer's next report replaces the guess.
-  const [mutedGuess, setMutedGuess] = useState<boolean | null>(null);
-  useEffect(() => setMutedGuess(null), [volume]);
-  const muted = mutedGuess ?? volume?.muted ?? false;
+  // Mute shows at once and holds until a report agrees, or MUTE_HOLD_MS. With
+  // no report yet (or no volume feature) the state is unknown: no guess.
+  const [guess, setGuess] = useState<{ muted: boolean; until: number } | null>(null);
+  useEffect(() => {
+    if (!guess) return;
+    if (volume?.muted === guess.muted) {
+      setGuess(null);
+      return;
+    }
+    const t = setTimeout(() => setGuess(null), Math.max(0, guess.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [guess, volume]);
+  const muted = guess?.muted ?? volume?.muted ?? false;
+  const guessMuted = (m: boolean) => setGuess({ muted: m, until: Date.now() + MUTE_HOLD_MS });
+  // Feature on, first report not in yet: a skeleton, not a fake level.
+  const waiting = control.canSet && volume == null;
   const slider = control.canSet && volume != null;
   // A level unmutes on the computer, like the volume keys going up.
   const unmute = () => {
-    if (control.canSet && muted) setMutedGuess(false);
+    if (slider && muted) guessMuted(false);
   };
 
   const button = (up: boolean) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={up ? 'Volume up' : 'Volume down'}
+      accessibilityLabel={up ? 'Volume up' : muted ? 'Volume down, muted' : 'Volume down'}
       accessibilityHint={up ? undefined : 'Hold to mute'}
       hitSlop={8}
       onPress={() => {
@@ -128,7 +146,7 @@ export function VolumeBar({ control }: { control: VolumeControl }) {
           ? undefined
           : () => {
               thud();
-              setMutedGuess(!muted);
+              if (volume != null) guessMuted(!muted);
               control.mute();
             }
       }
@@ -136,7 +154,7 @@ export function VolumeBar({ control }: { control: VolumeControl }) {
       className="items-center justify-center active:opacity-60"
       style={{ width: 40, height: 40, borderRadius: 20 }}
     >
-      <Icon name={up ? 'vu' : muted ? 'mute' : 'vd'} size={22} color={colors.fg} />
+      <Icon name={up ? 'vu' : muted ? 'mute' : 'vd'} size={22} color={!up && muted ? colors.accent : colors.fg} />
     </Pressable>
   );
 
@@ -145,6 +163,10 @@ export function VolumeBar({ control }: { control: VolumeControl }) {
       {button(false)}
       {slider ? (
         <Slider control={control} muted={muted} level={volume.level} onStart={unmute} />
+      ) : waiting ? (
+        <View className="mx-2 flex-1 justify-center" style={{ height: STRIP }} accessibilityLabel="Volume, loading">
+          <Skeleton height={6} />
+        </View>
       ) : (
         <Text size={13} tone="muted" className="flex-1 text-center">
           {muted ? 'Muted' : 'Volume'}

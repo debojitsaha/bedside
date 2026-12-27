@@ -5,9 +5,12 @@
 //
 // Sending never waits: a message goes straight to the native socket (which
 // queues it off the JS thread), or, while a dropped socket comes back, is held
-// for up to a second and sent once the computer says welcome. A watchdog pings
-// every few seconds and reopens a socket that stopped answering, so a
-// half-dead connection doesn't swallow taps until TCP gives up.
+// for up to a second (longer in the background) and sent once the computer says
+// welcome. A socket that has been quiet for longer than a ping round (the app
+// was suspended, say, and a lock screen tap just woke it) is asked first and the
+// tap goes out on its answer. A watchdog pings every few seconds and reopens a
+// socket that stopped answering, so a half-dead connection doesn't swallow taps
+// until TCP gives up.
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
@@ -46,9 +49,17 @@ const SILENT_MS = 10000;
 const PROBE_MS = 2500;
 /** A connect that hasn't reached welcome by now is retried. */
 const CONNECT_TIMEOUT_MS = 8000;
-/** Messages sent while the socket reconnects are kept this long. */
+/** Messages sent while the socket reconnects are kept this long (in the foreground a late tap would surprise). */
 const HOLD_MS = 1000;
+/**
+ * In the background (lock screen controls, volume buttons, shortcuts) or while a
+ * quiet socket is checked, longer: a tap that woke the app has to wait for a
+ * reconnect.
+ */
+const HOLD_LONG_MS = 8000;
 const HOLD_MAX = 24;
+/** Nothing heard for longer than this (a pong is due every PING_MS): check the socket before trusting it with a tap. */
+const QUIET_MS = PING_MS + 2000;
 /** An optimistic change shows for at most this long without the computer agreeing. */
 const OPTIMISTIC_MS = 2000;
 
@@ -68,7 +79,10 @@ function settle(over: Record<string, Override>, host: SessionState[], now = Date
     const waiting = (Object.keys(o.patch) as (keyof SessionState)[]).some((k) => {
       if (k === 'at') return false;
       if (k === 'pos_ms') return Math.abs(positionNow(h, now) - positionNow(mine, now)) > 2500;
-      return h[k] !== o.patch[k];
+      const a = h[k];
+      const b = o.patch[k];
+      // Arrays (audio tracks) come as new objects in every frame: compare what they hold.
+      return typeof b === 'object' && b !== null ? JSON.stringify(a) !== JSON.stringify(b) : a !== b;
     });
     if (waiting) next[id] = o;
   }
@@ -129,7 +143,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   /** When the current connect began (0 once welcome arrives). */
   const openedAt = useRef(0);
   /** Sent while the socket was down: flushed after welcome if still fresh. */
-  const held = useRef<{ m: ClientMsg; at: number }[]>([]);
+  const held = useRef<{ m: ClientMsg; until: number }[]>([]);
 
   const setPending = useCallback((p: PendingPair | null) => {
     pendingRef.current = p;
@@ -228,8 +242,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         }
       }
       // Taps made during a brief reconnect still count, if they're recent.
+      flush();
+    };
+
+    /** Sends what was held, if it's still fresh. */
+    const flush = () => {
       const now = Date.now();
-      const fresh = held.current.filter((h) => now - h.at <= HOLD_MS);
+      const fresh = held.current.filter((h) => h.until >= now);
       held.current = [];
       for (const h of fresh) socket.send(JSON.stringify(h.m));
     };
@@ -248,7 +267,9 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (why) setError((e) => e ?? why);
       if (halted.current) return;
       if (retry.current) clearTimeout(retry.current);
-      const wait = BACKOFF[Math.min(attempt.current, BACKOFF.length - 1)];
+      // A tap is waiting (e.g. a lock screen command that woke the app): no first backoff.
+      const waiting = attempt.current === 0 && held.current.some((h) => h.until >= Date.now());
+      const wait = waiting ? 0 : BACKOFF[Math.min(attempt.current, BACKOFF.length - 1)];
       attempt.current += 1;
       retry.current = setTimeout(() => open(c, true), wait);
     };
@@ -277,6 +298,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       socket.addListener('onMessage', ({ data }) => {
         lastRx.current = Date.now();
         probeAt.current = 0;
+        // The quiet socket answered: send what waited on it.
+        if (live.current && held.current.length) flush();
         let json: unknown;
         try {
           json = JSON.parse(data);
@@ -388,14 +411,28 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   }, [open, setList, setPending, finishConfirm, volume]);
 
   const send = useCallback((m: ClientMsg) => {
+    const now = Date.now();
+    const hold = (ms: number) => {
+      held.current = [...held.current.filter((h) => h.until >= now), { m, until: now + ms }].slice(-HOLD_MAX);
+    };
     if (live.current) {
+      // Quiet for longer than a ping round: the app was likely suspended (a lock
+      // screen tap just woke it) and the socket may be dead. Ask, and send on the answer;
+      // if none comes the watchdog reopens the socket and welcome sends it.
+      if (holdable(m) && (held.current.some((h) => h.until >= now) || now - lastRx.current > QUIET_MS)) {
+        hold(HOLD_LONG_MS);
+        if (!probeAt.current) {
+          probeAt.current = now;
+          PinnedSocket?.send(JSON.stringify({ t: 'ping' }));
+        }
+        return;
+      }
       PinnedSocket?.send(JSON.stringify(m));
       return;
     }
     // Reconnecting: hold it briefly rather than drop the tap.
     if (mode.current !== 'remote' || !current.current || !holdable(m)) return;
-    const now = Date.now();
-    held.current = [...held.current.filter((h) => now - h.at <= HOLD_MS), { m, at: now }].slice(-HOLD_MAX);
+    hold(foreground.current ? HOLD_MS : HOLD_LONG_MS);
   }, []);
 
   const optimistic = useCallback((session: string, patch: Partial<SessionState>) => {

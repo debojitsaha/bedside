@@ -1,6 +1,6 @@
 // First launch, no computers saved.
 import { router } from 'expo-router';
-import { Linking, Pressable, View } from 'react-native';
+import { Linking, Platform, Pressable, View } from 'react-native';
 
 import { Icon, type IconName } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -8,6 +8,9 @@ import { Button, Circle, Screen, Text } from '../components/ui';
 import { useTheme } from '../lib/theme';
 
 export const RELEASES_URL = 'https://github.com/debojitsaha/bedside/releases';
+
+/** On web a real link that opens a new tab, so it still works when the demo sits in an iframe. */
+const WEB_LINK = Platform.OS === 'web' ? ({ href: RELEASES_URL, hrefAttrs: { target: '_blank', rel: 'noopener noreferrer' } } as object) : null;
 
 const ROWS: [IconName, string, string][] = [
   ['playc', 'Netflix, YouTube, Prime and more', 'Play, skip intros, subtitles, fullscreen'],
@@ -45,11 +48,19 @@ export function Welcome() {
       </View>
       <View className="flex-1" />
       <Button label="Pair your computer" onPress={() => router.push('/pair')} />
-      <Pressable accessibilityRole="link" onPress={() => Linking.openURL(RELEASES_URL)} className="mt-3 items-center py-1">
-        <Text size={12} tone="muted">
-          Get the desktop app first
-        </Text>
-      </Pressable>
+      {WEB_LINK ? (
+        <View className="mt-3 items-center py-1">
+          <Text size={12} tone="muted" accessibilityRole="link" {...WEB_LINK}>
+            Get the desktop app first
+          </Text>
+        </View>
+      ) : (
+        <Pressable accessibilityRole="link" onPress={() => Linking.openURL(RELEASES_URL)} className="mt-3 items-center py-1">
+          <Text size={12} tone="muted">
+            Get the desktop app first
+          </Text>
+        </Pressable>
+      )}
     </Screen>
   );
 }

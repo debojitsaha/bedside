@@ -22,6 +22,7 @@ import {
   type DeepAction,
 } from './deepActions';
 import { goHome } from './nav';
+import { predict, type Extra } from './remote';
 import { useSettings } from './settings';
 import { loadLastPlaying, saveLastPlaying } from './storage';
 
@@ -42,7 +43,14 @@ const QUICK_ACTIONS: { id: DeepAction; title: string; symbol: string }[] = [
   { id: 'switch', title: 'Switch computer', symbol: 'laptopcomputer' },
 ];
 
-function media(conn: Connection, s: SessionState, action: MediaAction, extra: { pos_ms?: number; delta_ms?: number } = {}) {
+/**
+ * Sends a command for a session, showing its effect at once like the remote's
+ * buttons do: the lock screen flips with the tap, and if the computer never
+ * agrees the change expires and the lock screen goes back to the real state.
+ */
+function media(conn: Connection, s: SessionState, action: MediaAction, extra: Extra = {}) {
+  const patch = predict(s, action, extra);
+  if (patch) conn.optimistic(s.id, patch);
   conn.send({ t: 'media', session: s.id, action, ...extra });
 }
 
@@ -221,35 +229,60 @@ function useLockScreen(conn: Connection) {
   // The socket has to stay up in the background for either to do anything.
   useEffect(() => conn.setKeepAlive(controls || buttons), [controls, buttons, conn.setKeepAlive]);
 
-  // Now playing, at most once a second.
+  // Now playing. A change of session, play state, title or artwork goes to the
+  // lock screen at once; the position alone at most once a second (the lock
+  // screen runs the clock itself from the rate). Nothing is pushed before this
+  // connection's first state frame: until then the list is either empty (a
+  // fresh connect) or what the last connection said (a quiet reconnect), and the
+  // lock screen keeps what it shows rather than show something stale.
   const session = activeSession(conn.sessions);
+  const synced = conn.synced;
   const pending = useRef<NowPlaying | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPush = useRef(0);
   const lastKey = useRef('');
+  const lastShape = useRef('');
   useEffect(() => {
+    const cancel = () => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+    };
     if (!controls) {
+      cancel();
       lastKey.current = '';
+      lastShape.current = '';
       return;
     }
+    if (!synced) return;
     if (!session) {
+      cancel();
       if (lastKey.current !== 'none') BedsideNative.clearNowPlaying();
       lastKey.current = 'none';
+      lastShape.current = 'none';
       pending.current = null;
       return;
     }
     const info = nowPlayingOf(session);
-    const key = JSON.stringify({ ...info, positionMs: Math.round(info.positionMs / 2000) });
+    const { positionMs, ...rest } = info;
+    const shape = JSON.stringify({ id: session.id, ...rest });
+    const key = `${shape}@${Math.round(positionMs / 2000)}`;
     if (key === lastKey.current) return;
     lastKey.current = key;
     pending.current = info;
-    if (timer.current) return;
-    timer.current = setTimeout(() => {
+    const push = () => {
       timer.current = null;
       lastPush.current = Date.now();
       if (pending.current) BedsideNative.setNowPlaying(pending.current);
-    }, Math.max(0, lastPush.current + 1000 - Date.now()));
-  }, [controls, session]);
+    };
+    if (shape !== lastShape.current) {
+      lastShape.current = shape;
+      cancel();
+      push();
+      return;
+    }
+    if (timer.current) return;
+    timer.current = setTimeout(push, Math.max(0, lastPush.current + 1000 - Date.now()));
+  }, [controls, session, synced]);
   useEffect(
     () => () => {
       if (timer.current) clearTimeout(timer.current);

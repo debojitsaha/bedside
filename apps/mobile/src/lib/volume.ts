@@ -65,12 +65,14 @@ export function useVolumeControl(): VolumeControl {
         st.known = false;
         return;
       }
+      // The first report after connecting lands as is: no sweep up from 0.
+      const first = !st.known;
       st.known = true;
       const since = Date.now() - st.touchedAt;
-      if (st.pending != null || since < QUIET_MS) return;
-      if (since < SETTLE_MS && st.sentLevel >= 0 && Math.abs(v.level - st.sentLevel) > 1) return;
+      if (!first && (st.pending != null || since < QUIET_MS)) return;
+      if (!first && since < SETTLE_MS && st.sentLevel >= 0 && Math.abs(v.level - st.sentLevel) > 1) return;
       st.current = v.level;
-      level.value = animate ? withTiming(v.level, { duration: 180 }) : v.level;
+      level.value = animate && !first ? withTiming(v.level, { duration: 180 }) : v.level;
     };
     apply(false);
     return store.subscribe(() => apply(true));
