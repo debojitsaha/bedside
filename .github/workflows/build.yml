@@ -1,6 +1,6 @@
 name: build
-# Every installer at once: runs build-windows, build-macos, build-extension,
-# build-android, build-ios and build-ios-extras side by side. Run it from the Actions tab
+# Every installer in one run: Windows, extension and Android side by side, and the
+# macOS jobs (iPhone, iPhone extras, then Mac) one after another. Run it from the Actions tab
 # ("Run workflow"). Files appear under the run's Artifacts for 14 days.
 # Tagged releases (kept for good) come from release.yml.
 on:
@@ -9,7 +9,11 @@ on:
 jobs:
   windows:
     uses: ./.github/workflows/build-windows.yml
+  # The three macOS jobs run one after another, so the build asks for a single macOS
+  # runner at a time instead of three.
   macos:
+    needs: ios-extras
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/build-macos.yml
   extension:
     uses: ./.github/workflows/build-extension.yml
@@ -18,4 +22,6 @@ jobs:
   ios:
     uses: ./.github/workflows/build-ios.yml
   ios-extras:
+    needs: ios
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/build-ios-extras.yml
