@@ -15,6 +15,17 @@ export type DiscoveredService = {
   displayName?: string;
 };
 
+/** An Android TV or Google TV found on the Wi-Fi (`_androidtvremote2._tcp`). */
+export type DiscoveredTv = {
+  /** The TV's name, e.g. "Living Room TV"; the key that onTvLost reports. */
+  name: string;
+  host: string;
+  /** The remote service's port (6466). */
+  port: number;
+  /** TXT `bt`: the TV's Bluetooth MAC, a stable id when its address changes. */
+  bt?: string;
+};
+
 export type NowPlaying = {
   title: string;
   subtitle?: string;
@@ -41,6 +52,8 @@ export type VolumeButtonEvent = { direction: 'up' | 'down' };
 export type BedsideNativeEvents = {
   onService: (e: DiscoveredService) => void;
   onServiceLost: (e: { name: string }) => void;
+  onTv: (e: DiscoveredTv) => void;
+  onTvLost: (e: { name: string }) => void;
   onRemoteCommand: (e: RemoteCommandEvent) => void;
   onVolumeButton: (e: VolumeButtonEvent) => void;
   onHeartbeat: () => void;
@@ -77,7 +90,7 @@ export const BedsideNative = {
   /** False on web: the calls are safe but do nothing. */
   isAvailable: native != null,
 
-  // Discovery
+  // Discovery (computers and TVs; TVs come as onTv / onTvLost)
   startDiscovery(): void {
     native?.startDiscovery();
   },
@@ -115,6 +128,8 @@ export const BedsideNative = {
   onService: (listener: BedsideNativeEvents['onService']) => addListener('onService', listener),
   onServiceLost: (listener: BedsideNativeEvents['onServiceLost']) =>
     addListener('onServiceLost', listener),
+  onTv: (listener: BedsideNativeEvents['onTv']) => addListener('onTv', listener),
+  onTvLost: (listener: BedsideNativeEvents['onTvLost']) => addListener('onTvLost', listener),
   onRemoteCommand: (listener: BedsideNativeEvents['onRemoteCommand']) =>
     addListener('onRemoteCommand', listener),
   onVolumeButton: (listener: BedsideNativeEvents['onVolumeButton']) =>

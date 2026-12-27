@@ -1,4 +1,4 @@
-// Bedside's phone-side native features, iOS: Bonjour discovery of agents,
+// Bedside's phone-side native features, iOS: Bonjour discovery of agents and TVs,
 // Wake-on-LAN, lock screen controls, volume buttons and a silent app icon change.
 // Every UI and audio call runs on the main thread.
 
@@ -7,23 +7,27 @@ import UIKit
 
 public final class BedsideNativeModule: Module {
   private var discovery: BedsideDiscovery?
+  private var tvDiscovery: BedsideDiscovery?
   private var media: BedsideMedia?
 
   public func definition() -> ModuleDefinition {
     Name("BedsideNative")
 
-    Events("onService", "onServiceLost", "onRemoteCommand", "onVolumeButton")
+    Events("onService", "onServiceLost", "onTv", "onTvLost", "onRemoteCommand", "onVolumeButton")
 
     OnCreate {
       let emit: (String, [String: Any?]) -> Void = { [weak self] name, body in
         self?.sendEvent(name, body)
       }
       self.discovery = BedsideDiscovery(emit: emit)
+      self.tvDiscovery = BedsideDiscovery(
+        type: "_androidtvremote2._tcp", found: "onTv", lost: "onTvLost", emit: emit)
       self.media = BedsideMedia(emit: emit)
     }
 
     OnDestroy {
       self.discovery?.stop()
+      self.tvDiscovery?.stop()
       let media = self.media
       DispatchQueue.main.async { media?.shutdown() }
     }
@@ -32,10 +36,12 @@ public final class BedsideNativeModule: Module {
 
     Function("startDiscovery") {
       self.discovery?.start()
+      self.tvDiscovery?.start()
     }
 
     Function("stopDiscovery") {
       self.discovery?.stop()
+      self.tvDiscovery?.stop()
     }
 
     // Wake-on-LAN
