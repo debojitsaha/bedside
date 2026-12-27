@@ -15,8 +15,11 @@ To roll back, install the files from an earlier release.
 - Opening Bedside yourself shows a short "Bedside is running" message that says where its icon is
   (menu bar on Mac, system tray on Windows) and how to pair a phone. It stays quiet when Bedside
   starts at login (#2).
-- Groundwork for controlling Android TV, Google TV and the Airtel Xstream Box from the phone, see
-  [`docs/TV.md`](docs/TV.md). It isn't in the app yet (#8, #9).
+- **Airtel Xstream Box remote:** the phone finds the Xstream Box (or any Android TV) on the Wi-Fi,
+  pairs with the code the TV shows, and controls it directly, no computer needed: D-pad, OK,
+  back, home, play/pause, volume, mute, channels, a number pad, and Netflix, YouTube, Prime Video,
+  JioHotstar and Airtel Xstream Play. TVs appear in the Computers sheet (#9, #8). See
+  [`docs/TV.md`](docs/TV.md).
 
 ### Changed
 

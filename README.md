@@ -74,6 +74,8 @@ app screens in your browser, in all 15 themes, light or dark, with either icon s
 - Lock screen controls, quick actions, home screen widgets, Siri shortcuts and an Apple Watch app.
 - Trackpad and keyboard, search Netflix, YouTube, Prime or JioHotstar, playback speed, audio track, up next.
 - Several computers: switch in a tap, long-press to forget, wake a sleeping one with Wake-on-LAN.
+- Airtel Xstream Box and other Android TVs: pair with the code on the TV, then a D-pad, volume,
+  channels, a number pad and app shortcuts, with no computer needed.
 - 15 themes in light and dark, Material Rounded or Lucide icons, an app icon that follows the theme.
 
 **Desktop app (Mac and Windows)**
@@ -197,7 +199,7 @@ flowchart LR
 | Phone app | `apps/mobile` | Expo + Expo Router, NativeWind, a native module (Swift and Kotlin) for the pinned socket, discovery, lock screen and volume buttons |
 | Browser extension | `apps/extension` | MV3, TypeScript, esbuild |
 | Protocol | `packages/protocol` | zod schemas shared by the phone and the extension, see [`docs/PROTOCOL.md`](docs/PROTOCOL.md) |
-| TV remote | `packages/tv` | Android TV Remote protocol v2 (groundwork, not in the app yet), see [`docs/TV.md`](docs/TV.md) |
+| TV remote | `packages/tv`, `apps/mobile/modules/tv-socket` | Android TV Remote protocol v2 and a TLS socket with a client certificate, see [`docs/TV.md`](docs/TV.md) |
 
 ```sh
 scripts/fetch-mediaremote-adapter.sh            # macOS only, once
