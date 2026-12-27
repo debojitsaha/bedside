@@ -1,6 +1,6 @@
 [package]
 name = "bedside-agent"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 description = "bedside desktop agent: lets the bedside phone app control media on this computer"
 license = "Apache-2.0"

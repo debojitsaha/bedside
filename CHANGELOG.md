@@ -5,6 +5,25 @@ To roll back, install the files from an earlier release.
 
 ## [Unreleased]
 
+### Added
+
+- **Firefox extension:** `Bedside-extension-firefox.xpi`, signed by Mozilla, for Firefox 140 or
+  later. The desktop app connects to Firefox on its own, like it does to Chrome, Edge and Brave (#4).
+- **Show Pairing Code** opens the QR code, address, PIN and match code in a small Bedside window,
+  light or dark like your system, instead of a page in your browser. It closes once a new phone
+  pairs (#3).
+- Opening Bedside yourself shows a short "Bedside is running" message that says where its icon is
+  (menu bar on Mac, system tray on Windows) and how to pair a phone. It stays quiet when Bedside
+  starts at login (#2).
+- Groundwork for controlling Android TV, Google TV and the Airtel Xstream Box from the phone, see
+  [`docs/TV.md`](docs/TV.md). It isn't in the app yet (#8, #9).
+
+### Fixed
+
+- The play/pause button on the lock screen (iPhone) and in the media notification (Android) now
+  follows the computer, also after the phone has been locked for a while, and tapping it still
+  reaches the computer (#1).
+
 ### Security
 
 - The match code is now 16 characters (64 bits of the certificate fingerprint), so a forged
@@ -14,8 +33,8 @@ To roll back, install the files from an earlier release.
   fingerprint or send a link.
 - New **Forget Paired Phones** item in the menu bar and tray: every paired phone loses access,
   for a lost phone or someone who shouldn't have control any more.
-- The pairing page is written to your own Bedside folder instead of the shared temp folder, and
-  the paired-phone list, the key and the pairing page are created readable by you only.
+- The PIN is no longer written to a pairing page on disk; it only shows in the pairing window. The
+  paired-phone list and the key are created readable by you only.
 - The Android APK is signed with a private release key instead of the public debug key. Phones
   with an earlier APK have to uninstall it once before installing this one.
 

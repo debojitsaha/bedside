@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Bedside",
   "description": "Lets the Bedside phone app see and control video playing in this browser.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsDBhZM1NYIqBe/0NFyIgr30TNgF8AL7IwaEmyVRuUk2IgTLVb9M5P7WvJC6Oe6mKyb1AwP1KxpGRALui1m9TiSzfeOdUyZFgsGqjn4Zq8ZyjfN8JwLI1kcy5LZ3fzBtkmRpCzwMOrhekdh6ApSjH0UQ5kWzLFpCXowf55LsazVDooM9CQIz4oQr+b8srjIcP2v0eHux4sp/W2MLYcE/W2KIPdX3vGV3CHi1CmF70Ix1jCMdpD+YT7rm2iMDrw8xJS32ZDT9ovgDJW4taNCYYwG8YpiYbFAKpzdgEqa1agHo8W+6Nw7ALTHXR4vBmFkRGE7KfK+BqqYRFL167h/Yx1QIDAQAB",
   "minimum_chrome_version": "120",
   "permissions": [

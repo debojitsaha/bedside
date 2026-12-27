@@ -2,7 +2,7 @@
   "expo": {
     "name": "Bedside",
     "slug": "bedside",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "bedside",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -22,7 +22,7 @@
           "audio"
         ]
       },
-      "buildNumber": "5"
+      "buildNumber": "6"
     },
     "android": {
       "package": "com.debojitsaha.bedside",
@@ -32,7 +32,7 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "versionCode": 5,
+      "versionCode": 6,
       "permissions": [
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
