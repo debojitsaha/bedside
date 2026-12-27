@@ -178,6 +178,7 @@ fn to_session(s: &Map<String, Value>) -> Option<SessionState> {
         speed: None,
         audio_tracks: None,
         up_next: None,
+        subtitles: None,
     })
 }
 

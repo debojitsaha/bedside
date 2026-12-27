@@ -42,10 +42,10 @@ impl Pairing {
     /// Returns the token to hand back to the client, or why it was rejected.
     pub fn authorize(&self, name: &str, pin: Option<&str>, token: Option<&str>) -> Result<String, &'static str> {
         let mut devices = self.devices.lock().unwrap();
-        if let Some(t) = token {
-            if devices.contains_key(t) {
-                return Ok(t.to_string());
-            }
+        if let Some(t) = token
+            && devices.contains_key(t)
+        {
+            return Ok(t.to_string());
         }
         if !self.accepts_pin {
             return Err("Pairing is turned off on this computer.");
@@ -76,10 +76,10 @@ impl Pairing {
         if let Some(dir) = self.path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        if let Ok(s) = serde_json::to_string_pretty(devices) {
-            if let Err(e) = std::fs::write(&self.path, s) {
-                eprintln!("could not save paired devices: {e}");
-            }
+        if let Ok(s) = serde_json::to_string_pretty(devices)
+            && let Err(e) = std::fs::write(&self.path, s)
+        {
+            eprintln!("could not save paired devices: {e}");
         }
     }
 }

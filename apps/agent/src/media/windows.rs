@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use base64::Engine;
 use windows::Media::Control::{
@@ -21,7 +21,10 @@ use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize};
 use super::{OsMedia, Publish, SessionState, Source};
 use crate::protocol::MediaAction;
 
-const POLL: Duration = Duration::from_millis(700);
+const POLL: Duration = Duration::from_millis(300);
+/// After a command, look again this soon: the app needs a moment to update
+/// what it reports, and the phone wants to see the result.
+const SETTLE: Duration = Duration::from_millis(120);
 /// 100 ns ticks between 1601-01-01 (WinRT DateTime) and 1970-01-01.
 const EPOCH_DIFF_TICKS: i64 = 116_444_736_000_000_000;
 
@@ -51,10 +54,13 @@ impl Smtc {
                 }
             };
             let mut poller = Poller::default();
+            let mut next_poll = Instant::now();
             loop {
-                match rx.recv_timeout(POLL) {
+                match rx.recv_timeout(next_poll.saturating_duration_since(Instant::now())) {
                     Ok(Cmd(id, action, pos, reply)) => {
                         let _ = reply.send(poller.command(&manager, &id, action, pos));
+                        next_poll = next_poll.min(Instant::now() + SETTLE);
+                        continue;
                     }
                     Err(mpsc::RecvTimeoutError::Timeout) => {}
                     Err(mpsc::RecvTimeoutError::Disconnected) => return,
@@ -63,6 +69,7 @@ impl Smtc {
                     Ok(sessions) => publish(sessions),
                     Err(e) => eprintln!("smtc poll: {e}"),
                 }
+                next_poll = Instant::now() + POLL;
             }
         })?;
         ready_rx.recv()??;
@@ -153,6 +160,7 @@ impl Poller {
                 speed: None,
                 audio_tracks: None,
                 up_next: None,
+                subtitles: None,
             });
         }
         if self.artwork.len() > 64 {

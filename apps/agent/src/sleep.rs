@@ -296,6 +296,7 @@ mod tests {
             speed: None,
             audio_tracks: None,
             up_next: None,
+            subtitles: None,
         }
     }
 

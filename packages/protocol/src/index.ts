@@ -51,6 +51,8 @@ export const SessionState = z.object({
   caps: z.array(z.string()),
   /** Site id for the badge and search: netflix, youtube, prime, hotstar, ... */
   site: z.string().optional(),
+  /** Whether subtitles are showing (cap `subtitles`), so the phone can show the toggle state. */
+  subtitles: z.boolean().optional(),
   /** Playback rate, 1 = normal (cap `speed`). */
   speed: z.number().optional(),
   /** Audio languages (cap `audio`). */

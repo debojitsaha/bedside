@@ -85,8 +85,10 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
             Event::UserEvent(UiEvent::Menu(e)) => {
                 let Some(ui) = ui.as_mut() else { return };
                 if e.id == ui.quit.id() {
-                    host.shutdown();
-                    *control_flow = ControlFlow::Exit;
+                    if confirm_quit() {
+                        host.shutdown();
+                        *control_flow = ControlFlow::Exit;
+                    }
                 } else if e.id == ui.show_qr.id() {
                     show_pairing_page(&host);
                 } else if e.id == ui.login.id() {
@@ -273,6 +275,30 @@ impl TrayUi {
         }
         self.accessibility = now;
     }
+}
+
+/// Asks before quitting, since phones lose this computer until Bedside opens
+/// again. Called on the main thread, as macOS needs for its alert; the
+/// dialog is modal and the event loop holds its events until it closes.
+#[cfg(any(target_os = "macos", windows))]
+fn confirm_quit() -> bool {
+    use rfd::{MessageButtons, MessageDialog, MessageDialogResult};
+    let answer = MessageDialog::new()
+        .set_title("Quit Bedside?")
+        .set_description("Your phone won't be able to control this computer until you open Bedside again.")
+        .set_buttons(MessageButtons::OkCancelCustom("Quit".into(), "Cancel".into()))
+        .show();
+    // Windows' plain message box has no custom labels: it says OK and Cancel.
+    match answer {
+        MessageDialogResult::Ok => true,
+        MessageDialogResult::Custom(label) => label == "Quit",
+        _ => false,
+    }
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn confirm_quit() -> bool {
+    true
 }
 
 fn address_text(host: &Host) -> String {

@@ -146,6 +146,10 @@ function pageProbe(site: string) {
       const app = (window as any).netflix?.appContext?.state?.playerApp;
       const vp = app?.getAPI?.().videoPlayer;
       const player = vp?.getVideoPlayerBySessionId?.(vp?.getAllPlayerSessionIds?.()[0]);
+      if (player?.getTimedTextTrack) {
+        const tt = player.getTimedTextTrack();
+        out.subtitles = !!tt && !tt.isNoneTrack && !tt.isForcedNarrative;
+      }
       const list: any[] = player?.getAudioTrackList?.() ?? [];
       const cur = player?.getAudioTrack?.();
       if (list.length > 1) {

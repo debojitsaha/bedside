@@ -89,6 +89,8 @@ pub async fn run(media: Arc<Media>, events: Events) {
     let generation = Arc::new(AtomicU64::new(0));
     loop {
         let Ok((stream, _)) = listener.accept().await else { continue };
+        // Lines are small; don't let Nagle hold one back waiting for an ACK.
+        let _ = stream.set_nodelay(true);
         let (media, events, secret, generation) = (media.clone(), events.clone(), secret.clone(), generation.clone());
         tokio::spawn(async move {
             let (read, mut write) = stream.into_split();

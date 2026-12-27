@@ -10,6 +10,8 @@ use std::net::TcpStream;
 pub fn run() -> anyhow::Result<()> {
     let secret = crate::bridge::secret()?;
     let stream = TcpStream::connect(("127.0.0.1", crate::bridge::port()))?;
+    // `writeln!` writes a line in pieces; without this the newline can wait for an ACK.
+    stream.set_nodelay(true)?;
     let mut to_agent = stream.try_clone()?;
     writeln!(to_agent, "{}", serde_json::json!({ "t": "hello", "secret": secret }))?;
 

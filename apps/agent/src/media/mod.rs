@@ -3,6 +3,7 @@
 //! of sessions to every phone, and routes each command to whoever owns that
 //! session.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -51,6 +52,9 @@ pub struct SessionState {
     /// What plays next on this site (cap `up_next`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub up_next: Option<Vec<UpNextItem>>,
+    /// Whether subtitles are showing (cap `subtitles`), when the site says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitles: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -109,7 +113,14 @@ pub trait OsMedia: Send + Sync {
 
 pub type Publish = Arc<dyn Fn(Vec<SessionState>) + Send + Sync>;
 
+/// How long a play or pause from a phone shows before the player confirms
+/// it. Players report late (Windows is polled, MediaRemote debounces), and
+/// one that never agrees is believed after this.
+const EXPECT_MS: i64 = 1500;
+
 pub struct Media {
+    /// For timers that outlive a call.
+    me: std::sync::Weak<Media>,
     os_sessions: Mutex<Vec<SessionState>>,
     browser_sessions: Mutex<Vec<SessionState>>,
     state: watch::Sender<Vec<SessionState>>,
@@ -119,6 +130,8 @@ pub struct Media {
     /// The browser the extension runs in, as it reports itself.
     browser_app: Mutex<Option<String>>,
     extension_status: watch::Sender<ExtensionStatus>,
+    /// Session id -> (playing, until epoch ms): see `EXPECT_MS`.
+    expected: Mutex<HashMap<String, (bool, i64)>>,
 }
 
 /// Where a fullscreen key press has to land.
@@ -132,7 +145,8 @@ pub enum FrontTarget {
 impl Media {
     pub fn start() -> Arc<Self> {
         let (state, _) = watch::channel(Vec::new());
-        let media = Arc::new(Self {
+        let media = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             os_sessions: Mutex::new(Vec::new()),
             browser_sessions: Mutex::new(Vec::new()),
             state,
@@ -140,6 +154,7 @@ impl Media {
             extension: Mutex::new(None),
             browser_app: Mutex::new(None),
             extension_status: watch::channel(ExtensionStatus::default()).0,
+            expected: Mutex::new(HashMap::new()),
         });
         let weak = Arc::downgrade(&media);
         let publish: Publish = Arc::new(move |sessions| {
@@ -228,7 +243,8 @@ impl Media {
     fn publish(&self) {
         let os = self.os_sessions.lock().unwrap().clone();
         let browser = self.browser_sessions.lock().unwrap().clone();
-        let merged = merge(os, browser);
+        let mut merged = merge(os, browser);
+        apply_expected(&mut self.expected.lock().unwrap(), &mut merged, now_ms());
         self.state.send_if_modified(|current| {
             if *current == merged {
                 false
@@ -263,6 +279,43 @@ impl Media {
             MediaAction::SeekTo => (action, pos_ms.map(|p| p.max(0))),
             other => (other, None),
         };
+        let expect = match action {
+            MediaAction::PlayPause => Some(!current.playing),
+            MediaAction::Play => Some(true),
+            MediaAction::Pause => Some(false),
+            _ => None,
+        };
+        if let Some(playing) = expect {
+            self.expected.lock().unwrap().insert(session.to_string(), (playing, now_ms() + EXPECT_MS));
+            self.publish();
+        }
+        let result = self.route(&current, action, pos_ms, value);
+        if expect.is_some() {
+            if result.is_err() {
+                self.expected.lock().unwrap().remove(session);
+                self.publish();
+            } else if let Ok(rt) = tokio::runtime::Handle::try_current() {
+                // Believe the player again if it never agreed.
+                let me = self.me.clone();
+                rt.spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(EXPECT_MS as u64 + 50)).await;
+                    if let Some(media) = me.upgrade() {
+                        media.publish();
+                    }
+                });
+            }
+        }
+        result
+    }
+
+    fn route(
+        &self,
+        current: &SessionState,
+        action: MediaAction,
+        pos_ms: Option<i64>,
+        value: Option<MediaValue>,
+    ) -> anyhow::Result<()> {
+        let session = current.id.as_str();
         match current.source {
             Source::Os => {
                 let os = self.os.lock().unwrap();
@@ -283,6 +336,21 @@ impl Media {
             }
         }
     }
+}
+
+/// Shows the play or pause a phone just asked for until the session's own
+/// report agrees or the wait runs out; then the report stands.
+fn apply_expected(expected: &mut HashMap<String, (bool, i64)>, sessions: &mut [SessionState], now: i64) {
+    expected.retain(|id, &mut (playing, until)| {
+        let Some(s) = sessions.iter_mut().find(|s| &s.id == id) else { return false };
+        if until <= now || s.playing == playing {
+            return false;
+        }
+        s.pos_ms = s.position_now();
+        s.at = now;
+        s.playing = playing;
+        true
+    });
 }
 
 /// Browser tabs also show up as OS sessions (Chrome and Edge publish their
@@ -351,6 +419,7 @@ mod tests {
             speed: None,
             audio_tracks: None,
             up_next: None,
+            subtitles: None,
         }
     }
 
@@ -380,16 +449,35 @@ mod tests {
     #[test]
     fn extension_session_keeps_phase_3_fields() {
         let json = r#"{"id":"7","source":"browser","app":"YouTube","title":"t","pos_ms":0,"dur_ms":0,
-            "playing":true,"at":0,"caps":["speed","audio","up_next"],"site":"youtube","speed":1.5,
+            "playing":true,"at":0,"caps":["speed","audio","up_next","subtitles"],"site":"youtube","speed":1.5,"subtitles":true,
             "audio_tracks":[{"id":"en","label":"English","active":true}],
             "up_next":[{"id":"abc","title":"Next","artwork":"https://i.ytimg.com/vi/abc/hqdefault.jpg"}]}"#;
         let s: SessionState = serde_json::from_str(json).unwrap();
         assert_eq!(s.site.as_deref(), Some("youtube"));
         assert_eq!(s.speed, Some(1.5));
+        assert_eq!(s.subtitles, Some(true));
         assert_eq!(s.audio_tracks.as_ref().unwrap()[0].label, "English");
         assert_eq!(s.up_next.as_ref().unwrap()[0].subtitle, None);
         let out = serde_json::to_string(&s).unwrap();
-        assert!(out.contains(r#""site":"youtube""#) && !out.contains("subtitle"));
+        assert!(out.contains(r#""site":"youtube""#) && !out.contains(r#""subtitle":"#));
+    }
+
+    #[test]
+    fn a_phone_play_pause_shows_until_the_player_agrees() {
+        let mut expected = HashMap::from([("os:a".to_string(), (false, 1_500))]);
+        // The player still says playing: the phone's pause shows anyway.
+        let mut sessions = vec![s("os:a", Source::Os, "t", true)];
+        apply_expected(&mut expected, &mut sessions, 1_000);
+        assert!(!sessions[0].playing && sessions[0].at == 1_000);
+        // It agrees: the report stands and the wait ends.
+        let mut sessions = vec![s("os:a", Source::Os, "t", false)];
+        apply_expected(&mut expected, &mut sessions, 1_200);
+        assert!(expected.is_empty());
+        // A player that never agrees is believed once the wait runs out.
+        let mut expected = HashMap::from([("os:a".to_string(), (false, 1_500))]);
+        let mut sessions = vec![s("os:a", Source::Os, "t", true)];
+        apply_expected(&mut expected, &mut sessions, 1_600);
+        assert!(sessions[0].playing && expected.is_empty());
     }
 
     #[test]

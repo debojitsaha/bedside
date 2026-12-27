@@ -100,6 +100,8 @@ export function tidy(v: unknown, max = 120): string {
 export interface PageInfo {
   /** Audio languages, only when there is more than one. */
   audio?: { id: string; label: string; active: boolean }[];
+  /** Netflix: whether a subtitle track (not "Off" or forced narrative) is on. */
+  subtitles?: boolean;
   /** Netflix title metadata for the episode or film in the URL. */
   netflix?: {
     watchId: string;

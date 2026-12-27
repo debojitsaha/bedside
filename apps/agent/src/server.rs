@@ -16,6 +16,7 @@ use futures_util::{SinkExt, StreamExt};
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpListener;
+use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::identity::Identity;
@@ -62,6 +63,7 @@ pub struct Host {
     pub media: Arc<Media>,
     /// The last volume we read or set, shared by every connection.
     volume: VolumeState,
+    volume_worker: volume::Worker,
     sleep: Arc<SleepTimer>,
     input: InputTx,
     mdns: Mutex<Option<ServiceDaemon>>,
@@ -94,6 +96,7 @@ impl Host {
             identity: Identity::load_or_create()?,
             sleep: SleepTimer::new(media.clone(), volume.clone()),
             media,
+            volume_worker: volume::Worker::start(volume.clone())?,
             volume,
             input: input::spawn()?,
             mdns: Mutex::new(None),
@@ -359,6 +362,9 @@ where
     let mut extension = host.media.extension_status();
     let mut sleep = host.sleep.subscribe();
     let mut vol = host.volume.subscribe();
+    // Replies from work done off this loop (volume, media commands).
+    let (out, mut outbox) = mpsc::unbounded_channel::<HostMsg>();
+    let media_jobs = media_runner(host.media.clone(), host.input.clone(), out.clone());
     let sessions = state.borrow_and_update().clone();
     tx.send(text(&HostMsg::State { sessions })).await?;
     let ext = extension_msg(&extension.borrow_and_update());
@@ -367,8 +373,8 @@ where
     tx.send(text(&sleeping)).await?;
     // Someone may have changed it on the computer since; the watch sends it below.
     vol.borrow_and_update();
-    if let Ok(Ok(v)) = tokio::task::spawn_blocking(volume::read).await {
-        host.volume.send_replace(Some(v));
+    if volume::SUPPORTED {
+        host.volume_worker.refresh();
     }
     let mut told_accessibility = false;
     let mut deadline = tokio::time::Instant::now() + SILENCE;
@@ -393,40 +399,19 @@ where
                     tx.send(text(&volume_msg(v))).await?;
                 }
             }
+            Some(msg) = outbox.recv() => tx.send(text(&msg)).await?,
             msg = next_msg(rx) => {
                 deadline = tokio::time::Instant::now() + SILENCE;
                 let Some(msg) = msg? else { break };
                 match msg {
                     ClientMsg::Ping => tx.send(text(&HostMsg::Pong)).await?,
                     ClientMsg::Hello { .. } => {}
-                    ClientMsg::Media { session, action: MediaAction::Fullscreen, .. } => {
-                        match host.media.bring_forward(&session) {
-                            Ok(target) => {
-                                let press = crate::front::prepare(&target);
-                                // Give the browser or app a moment to come to the front.
-                                tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-                                host.input.send(press)?;
-                            }
-                            Err(e) => {
-                                tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("media") })).await?;
-                            }
-                        }
-                    }
-                    ClientMsg::Media { session, action, pos_ms, delta_ms, value } => {
-                        if let Err(e) = host.media.command(&session, action, pos_ms, delta_ms, value) {
-                            tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("media") })).await?;
-                        }
+                    m @ ClientMsg::Media { .. } => {
+                        let _ = media_jobs.send(m);
                     }
                     ClientMsg::Volume { action, level } => {
                         // Every connection, this one included, hears the new level through `vol`.
-                        match tokio::task::spawn_blocking(move || volume::change(action, level)).await? {
-                            Ok(v) => {
-                                host.volume.send_replace(Some(v));
-                            }
-                            Err(e) => {
-                                tx.send(text(&HostMsg::Error { msg: e.to_string(), code: Some("volume") })).await?;
-                            }
-                        }
+                        host.volume_worker.change(action, level, out.clone());
                     }
                     ClientMsg::Sleep { minutes, end_of_episode, session, cancel } => {
                         let result = if cancel == Some(true) {
@@ -468,6 +453,39 @@ where
             }
         }
     }
+    Ok(())
+}
+
+/// Runs one connection's media commands in order, off its read loop: on a
+/// Mac each one starts a process, on Windows it waits for the SMTC thread,
+/// and the loop has to keep reading (pings, the next tap) meanwhile.
+fn media_runner(media: Arc<Media>, input: InputTx, out: mpsc::UnboundedSender<HostMsg>) -> mpsc::UnboundedSender<ClientMsg> {
+    let (jobs, mut rx) = mpsc::unbounded_channel::<ClientMsg>();
+    tokio::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            let ClientMsg::Media { session, action, pos_ms, delta_ms, value } = msg else { continue };
+            let result = if action == MediaAction::Fullscreen {
+                fullscreen(&media, &session, &input).await
+            } else {
+                let media = media.clone();
+                tokio::task::spawn_blocking(move || media.command(&session, action, pos_ms, delta_ms, value))
+                    .await
+                    .unwrap_or_else(|e| Err(e.into()))
+            };
+            if let Err(e) = result {
+                let _ = out.send(HostMsg::Error { msg: e.to_string(), code: Some("media") });
+            }
+        }
+    });
+    jobs
+}
+
+async fn fullscreen(media: &Media, session: &str, input: &InputTx) -> anyhow::Result<()> {
+    let target = media.bring_forward(session)?;
+    let press = tokio::task::spawn_blocking(move || crate::front::prepare(&target)).await?;
+    // Give the browser or app a moment to come to the front.
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    input.send(press)?;
     Ok(())
 }
 

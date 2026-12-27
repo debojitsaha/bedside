@@ -123,6 +123,16 @@ function artwork(): string | undefined {
   return mediaSessionArt() ?? ogImage();
 }
 
+/** Whether subtitles show, where the site lets us tell. Prime and Hotstar only have a menu button. */
+function subtitlesOn(): boolean | undefined {
+  if (siteId === 'netflix') return page.subtitles;
+  if (siteId === 'youtube') {
+    const pressed = document.querySelector('.ytp-subtitles-button')?.getAttribute('aria-pressed');
+    return pressed == null ? undefined : pressed === 'true';
+  }
+  return undefined;
+}
+
 function snapshot(): Omit<SessionState, 'id'> | null {
   const v = video;
   if (!v || !site) return null;
@@ -136,6 +146,7 @@ function snapshot(): Omit<SessionState, 'id'> | null {
   const audio = page.audio && page.audio.length > 1 ? page.audio : undefined;
   if (audio) caps.push('audio');
   if (upNext.length) caps.push('up_next');
+  const subtitles = subtitlesOn();
   return {
     source: 'browser',
     app: site.name,
@@ -151,6 +162,7 @@ function snapshot(): Omit<SessionState, 'id'> | null {
     speed: v.playbackRate,
     ...(audio && { audio_tracks: audio }),
     ...(upNext.length && { up_next: upNext }),
+    ...(subtitles !== undefined && { subtitles }),
   };
 }
 
@@ -163,7 +175,7 @@ function report(force = false) {
   chrome.runtime.sendMessage({ t: 'tab_state', state: s }).catch(() => {});
 }
 
-const EVENTS = ['play', 'pause', 'seeked', 'durationchange', 'loadedmetadata', 'ratechange', 'ended', 'emptied'];
+const EVENTS = ['play', 'playing', 'pause', 'seeked', 'durationchange', 'loadedmetadata', 'ratechange', 'ended', 'emptied'];
 function watch(v: HTMLVideoElement | null) {
   if (v === video) return;
   for (const e of EVENTS) video?.removeEventListener(e, onEvent);
@@ -171,8 +183,11 @@ function watch(v: HTMLVideoElement | null) {
   for (const e of EVENTS) video?.addEventListener(e, onEvent);
   report(true);
 }
+/** Events come in bursts (a seek fires pause, seeked, play): send once, right after. */
+let eventTimer: ReturnType<typeof setTimeout> | undefined;
 function onEvent() {
-  report(true);
+  clearTimeout(eventTimer);
+  eventTimer = setTimeout(() => report(true), 50);
 }
 
 // ---- Up next -------------------------------------------------------------
@@ -303,7 +318,7 @@ type Command = { t: string; action: MediaAction; pos_ms?: number | null; value?:
 chrome.runtime.onMessage.addListener((msg: Command, _sender, reply) => {
   if (msg.t === 'refresh') {
     // A page-world action just ran: read the player again.
-    setTimeout(refreshExtras, 300);
+    setTimeout(refreshExtras, 150);
     return;
   }
   if (msg.t !== 'media') return;
@@ -366,6 +381,7 @@ chrome.runtime.onMessage.addListener((msg: Command, _sender, reply) => {
     default:
       ok = false;
   }
-  setTimeout(() => report(true), 300);
+  // Player events report play, pause and seeks; this catches clicked buttons.
+  setTimeout(() => report(true), 150);
   reply({ ok });
 });
