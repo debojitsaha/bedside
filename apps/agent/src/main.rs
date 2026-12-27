@@ -16,6 +16,7 @@ mod media;
 mod native_host;
 mod native_registration;
 mod open;
+mod pair_window;
 mod pairing;
 mod permissions;
 mod protocol;

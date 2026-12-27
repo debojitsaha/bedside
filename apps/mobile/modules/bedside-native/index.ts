@@ -43,6 +43,7 @@ export type BedsideNativeEvents = {
   onServiceLost: (e: { name: string }) => void;
   onRemoteCommand: (e: RemoteCommandEvent) => void;
   onVolumeButton: (e: VolumeButtonEvent) => void;
+  onHeartbeat: () => void;
 };
 
 interface BedsideNativeModule {
@@ -118,6 +119,9 @@ export const BedsideNative = {
     addListener('onRemoteCommand', listener),
   onVolumeButton: (listener: BedsideNativeEvents['onVolumeButton']) =>
     addListener('onVolumeButton', listener),
+  /** Android: each second while lock screen controls or volume buttons are on. */
+  onHeartbeat: (listener: BedsideNativeEvents['onHeartbeat']) =>
+    addListener('onHeartbeat', listener),
 };
 
 export default BedsideNative;

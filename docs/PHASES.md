@@ -163,7 +163,9 @@ New local Expo module, JS API in `modules/bedside-native/index.ts`, optional on 
   iOS: AVAudioSession playback category + mixWithOthers, loop a bundled 1 s silent audio
   file while enabled, MPNowPlayingInfoCenter + MPRemoteCommandCenter (skip intervals 10 s,
   changePlaybackPosition). Android: MediaSessionCompat + foreground service with a
-  MediaStyle notification (play/pause, back 10, fwd 10), `FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
+  MediaStyle notification (play/pause, back 10, fwd 10), `FOREGROUND_SERVICE_MEDIA_PLAYBACK`;
+  event `onHeartbeat` each second while it runs, for the socket's pings and watchdog
+  (JS timers stop in the background on Android).
 - Phone volume buttons (Phase 2): `setVolumeButtonsEnabled(bool)`; event
   `onVolumeButton {direction: 'up'|'down'}`. iOS: KVO on AVAudioSession.outputVolume while
   the silent loop plays, reset to 0.5 with a hidden MPVolumeView slider after each press.
@@ -185,10 +187,10 @@ Phase 1
   "Show Pairing Code…"; "Forget Paired Phones…"; separator; "● <phone name> connected" per connected phone or
   "No phone connected"; "● Browser extension connected/not connected"; accessibility item
   when needed (mac); separator; "Start Automatically"; "Version x"; separator; "Quit Bedside".
-- Pairing page (served/opened by Show Pairing Code): Bedside style (Plus Jakarta Sans
-  embedded or system fallback, Midnight Grape dark #0F0B1E/#2A1F4A/#F2EEFF/#7C5CFF,
-  radius 28 card, logo SVG, "Pair with Bedside", QR on white radius 22, three small cards
-  Address / PIN / Match).
+- Pairing window (opened by Show Pairing Code, closes once a phone pairs): Bedside style
+  (Plus Jakarta Sans embedded, Midnight Grape #0F0B1E/#2A1F4A/#F2EEFF, light set when the
+  system is light), "Pair with Bedside", QR on white radius 22, three small cards
+  Address / PIN / Match. Drawn into the app's own window; no page, nothing on disk.
 - Bonjour TXT: `fp`, `name`, `os` (mac|windows).
 - Tray icon from the new logo: template PNG (mac, black + alpha, 18pt @1x/@2x) and colour
   ICO for Windows (generated assets in apps/agent/assets/).

@@ -222,7 +222,8 @@ CI: each platform has its own workflow (**build-windows**, **build-macos**, **bu
 
 </details>
 
-## Credits and license
+<details id="credits">
+<summary><h2>Credits and license</h2></summary>
 
 Apache-2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
 
@@ -231,3 +232,5 @@ The desktop app started from [Remote Duo Host](https://github.com/iRunTech/remot
 files adapted from it say so at the top. "Remote Duo" and its icon are trademarks of iRunTech; Bedside
 is not affiliated with or endorsed by iRunTech. On macOS, Bedside uses
 [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause).
+
+</details>

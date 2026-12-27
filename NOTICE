@@ -13,6 +13,10 @@ mediaremote-adapter (https://github.com/ungive/mediaremote-adapter),
 Copyright (c) 2025 Jonas van den Berg and contributors, BSD 3-Clause License.
 It is not included in this repository.
 
+The desktop agent embeds Plus Jakarta Sans
+(https://github.com/tokotype/PlusJakartaSans), Copyright 2020 The Plus Jakarta
+Sans Project Authors, SIL Open Font License 1.1 (apps/agent/assets/fonts/OFL.txt).
+
 packages/tv follows the Android TV Remote protocol v2 as implemented by
 androidtvremote2 (https://github.com/tronikos/androidtvremote2), Copyright
 tronikos and contributors, licensed under the Apache License 2.0, and polo.proto

@@ -15,7 +15,7 @@ class BedsideNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("BedsideNative")
 
-    Events("onService", "onServiceLost", "onRemoteCommand", "onVolumeButton")
+    Events("onService", "onServiceLost", "onRemoteCommand", "onVolumeButton", "onHeartbeat")
 
     OnCreate {
       BedsideMedia.onCommand = { command, positionMs ->
@@ -26,6 +26,7 @@ class BedsideNativeModule : Module() {
       BedsideMedia.onVolume = { direction ->
         sendEvent("onVolumeButton", mapOf("direction" to direction))
       }
+      BedsideMedia.onHeartbeat = { sendEvent("onHeartbeat") }
     }
 
     OnDestroy {
@@ -33,6 +34,7 @@ class BedsideNativeModule : Module() {
       discovery = null
       BedsideMedia.onCommand = null
       BedsideMedia.onVolume = null
+      BedsideMedia.onHeartbeat = null
       appContext.reactContext?.let { BedsideMedia.shutdown(it) }
     }
 
