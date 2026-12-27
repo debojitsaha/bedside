@@ -161,6 +161,7 @@ impl Poller {
                 audio_tracks: None,
                 up_next: None,
                 subtitles: None,
+                fullscreen: None,
             });
         }
         if self.artwork.len() > 64 {

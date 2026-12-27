@@ -171,7 +171,7 @@ fn to_session(s: &Map<String, Value>) -> Option<SessionState> {
         artwork,
         pos_ms: (num("elapsedTimeMicros") / 1000.0) as i64,
         dur_ms,
-        playing: s.get("playing").and_then(Value::as_bool).unwrap_or(false),
+        playing: is_playing(s),
         at: if at_us > 0.0 { (at_us / 1000.0) as i64 } else { super::now_ms() },
         caps,
         site: None,
@@ -179,7 +179,18 @@ fn to_session(s: &Map<String, Value>) -> Option<SessionState> {
         audio_tracks: None,
         up_next: None,
         subtitles: None,
+        fullscreen: None,
     })
+}
+
+/// The adapter's `playing` flag, or the playback rate when a player leaves
+/// the flag out (some only report a rate), so the first read after the phone
+/// connects is right rather than "paused" by default.
+fn is_playing(s: &Map<String, Value>) -> bool {
+    match s.get("playing").and_then(Value::as_bool) {
+        Some(playing) => playing,
+        None => s.get("playbackRate").and_then(Value::as_f64).is_some_and(|rate| rate > 0.0),
+    }
 }
 
 fn friendly_app(bundle: &str) -> String {
@@ -220,6 +231,19 @@ mod tests {
         assert_eq!(s.pos_ms, 5000);
         assert_eq!(s.caps, ["play_pause", "next", "seek"]);
         assert_eq!(s.artwork, None);
+        assert!(s.playing);
+    }
+
+    #[test]
+    fn playing_falls_back_to_the_rate() {
+        let mut m = Map::new();
+        m.insert("title".into(), "t".into());
+        m.insert("bundleIdentifier".into(), "com.google.Chrome".into());
+        assert!(!to_session(&m).unwrap().playing);
+        m.insert("playbackRate".into(), 1.0.into());
+        assert!(to_session(&m).unwrap().playing);
+        m.insert("playing".into(), false.into());
+        assert!(!to_session(&m).unwrap().playing);
     }
 
     #[test]

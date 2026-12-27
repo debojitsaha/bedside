@@ -297,6 +297,7 @@ mod tests {
             audio_tracks: None,
             up_next: None,
             subtitles: None,
+            fullscreen: None,
         }
     }
 

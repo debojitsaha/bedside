@@ -133,6 +133,16 @@ function subtitlesOn(): boolean | undefined {
   return undefined;
 }
 
+/**
+ * Whether the player fills the screen. Netflix, YouTube, Prime and Hotstar all
+ * go fullscreen through the page's Fullscreen API (on their player element),
+ * so the document knows; the browser's own F11 / ⌃⌘F window fullscreen doesn't count.
+ */
+function fullscreenOn(): boolean {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return !!(document.fullscreenElement ?? (document as any).webkitFullscreenElement);
+}
+
 function snapshot(): Omit<SessionState, 'id'> | null {
   const v = video;
   if (!v || !site) return null;
@@ -163,6 +173,7 @@ function snapshot(): Omit<SessionState, 'id'> | null {
     ...(audio && { audio_tracks: audio }),
     ...(upNext.length && { up_next: upNext }),
     ...(subtitles !== undefined && { subtitles }),
+    fullscreen: fullscreenOn(),
   };
 }
 
@@ -189,6 +200,10 @@ function onEvent() {
   clearTimeout(eventTimer);
   eventTimer = setTimeout(() => report(true), 50);
 }
+
+// Entering or leaving fullscreen (from the phone's F press or by hand) shows on the phone at once.
+document.addEventListener('fullscreenchange', onEvent);
+document.addEventListener('webkitfullscreenchange', onEvent);
 
 // ---- Up next -------------------------------------------------------------
 

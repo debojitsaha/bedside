@@ -55,6 +55,9 @@ pub struct SessionState {
     /// Whether subtitles are showing (cap `subtitles`), when the site says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subtitles: Option<bool>,
+    /// Whether the player is fullscreen (browser sessions), when the tab says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fullscreen: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -420,6 +423,7 @@ mod tests {
             audio_tracks: None,
             up_next: None,
             subtitles: None,
+            fullscreen: None,
         }
     }
 
@@ -449,17 +453,23 @@ mod tests {
     #[test]
     fn extension_session_keeps_phase_3_fields() {
         let json = r#"{"id":"7","source":"browser","app":"YouTube","title":"t","pos_ms":0,"dur_ms":0,
-            "playing":true,"at":0,"caps":["speed","audio","up_next","subtitles"],"site":"youtube","speed":1.5,"subtitles":true,
+            "playing":true,"at":0,"caps":["speed","audio","up_next","subtitles"],"site":"youtube","speed":1.5,"subtitles":true,"fullscreen":false,
             "audio_tracks":[{"id":"en","label":"English","active":true}],
             "up_next":[{"id":"abc","title":"Next","artwork":"https://i.ytimg.com/vi/abc/hqdefault.jpg"}]}"#;
         let s: SessionState = serde_json::from_str(json).unwrap();
         assert_eq!(s.site.as_deref(), Some("youtube"));
         assert_eq!(s.speed, Some(1.5));
         assert_eq!(s.subtitles, Some(true));
+        assert_eq!(s.fullscreen, Some(false));
         assert_eq!(s.audio_tracks.as_ref().unwrap()[0].label, "English");
         assert_eq!(s.up_next.as_ref().unwrap()[0].subtitle, None);
         let out = serde_json::to_string(&s).unwrap();
         assert!(out.contains(r#""site":"youtube""#) && !out.contains(r#""subtitle":"#));
+        assert!(out.contains(r#""fullscreen":false"#));
+        // An older extension says nothing about fullscreen: the field stays out.
+        let old: SessionState = serde_json::from_str(&json.replace(r#""fullscreen":false,"#, "")).unwrap();
+        assert_eq!(old.fullscreen, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("fullscreen"));
     }
 
     #[test]

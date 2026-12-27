@@ -53,6 +53,8 @@ export const SessionState = z.object({
   site: z.string().optional(),
   /** Whether subtitles are showing (cap `subtitles`), so the phone can show the toggle state. */
   subtitles: z.boolean().optional(),
+  /** Whether the player is fullscreen (browser sessions), so the phone can show the toggle state. */
+  fullscreen: z.boolean().optional(),
   /** Playback rate, 1 = normal (cap `speed`). */
   speed: z.number().optional(),
   /** Audio languages (cap `audio`). */
