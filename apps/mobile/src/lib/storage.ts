@@ -81,6 +81,30 @@ export const saveAppearance = (v: object) => setItem(APPEARANCE, JSON.stringify(
 export const loadSettings = () => loadObject(SETTINGS);
 export const saveSettings = (v: object) => setItem(SETTINGS, JSON.stringify(v));
 
+const TVS = 'bedside.tvs';
+
+/** A paired Android TV / Google TV. Known by its certificate fingerprint. */
+export interface Tv {
+  name: string;
+  /** IP address; the ports are fixed (6466 remote, 6467 pairing). */
+  host: string;
+  /** SHA-256 hex of the TV's certificate, pinned at pairing. */
+  fp: string;
+  /** TXT `bt` from discovery: finds the TV again after its address changes. */
+  bt?: string;
+}
+
+export async function loadTvs(): Promise<Tv[]> {
+  try {
+    const raw = await getItem(TVS);
+    return raw ? (JSON.parse(raw) as Tv[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export const saveTvs = (list: Tv[]) => setItem(TVS, JSON.stringify(list));
+
 const LAST_PLAYING = 'bedside.lastPlaying';
 
 /** The last thing seen playing, for the home-screen widgets. */

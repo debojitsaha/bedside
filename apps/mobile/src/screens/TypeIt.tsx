@@ -20,7 +20,7 @@ import { useSettings } from '../lib/settings';
 import { useTheme } from '../lib/theme';
 
 /** One PIN box: pops (1.08 → 1) when its digit arrives; red after a wrong PIN. */
-function PinBox({ digit, focused, wrong }: { digit?: string; focused: boolean; wrong: boolean }) {
+export function PinBox({ digit, focused, wrong }: { digit?: string; focused: boolean; wrong: boolean }) {
   const reduced = useReducedMotion();
   const scale = useSharedValue(1);
   const had = useRef(!!digit);
