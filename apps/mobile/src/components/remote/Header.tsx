@@ -44,7 +44,7 @@ function SleepTimer() {
       >
         <Icon name="timer" size={18} color={colors.accent} />
         {/* No wrapping and no ellipsis: the label is short, and a web build measuring before the font loads must not clip it. */}
-        <Text weight={600} tabular={left.running} style={NO_WRAP}>
+        <Text weight={600} tabular={left.running} numberOfLines={1} style={NO_WRAP}>
           {!left.running ? 'Sleep' : left.endOfEpisode && !left.minutes ? 'Episode' : minutesLabel(left.minutes ?? 0)}
         </Text>
       </PressableScale>
