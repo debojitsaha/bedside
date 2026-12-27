@@ -12,3 +12,7 @@ On macOS, scripts/fetch-mediaremote-adapter.sh downloads and builds
 mediaremote-adapter (https://github.com/ungive/mediaremote-adapter),
 Copyright (c) 2025 Jonas van den Berg and contributors, BSD 3-Clause License.
 It is not included in this repository.
+
+The desktop agent embeds Plus Jakarta Sans
+(https://github.com/tokotype/PlusJakartaSans), Copyright 2020 The Plus Jakarta
+Sans Project Authors, SIL Open Font License 1.1 (apps/agent/assets/fonts/OFL.txt).
