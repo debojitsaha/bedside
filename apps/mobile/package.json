@@ -5,6 +5,7 @@
   "dependencies": {
     "@bacons/apple-targets": "^5.0.0",
     "@bedside/protocol": "workspace:*",
+    "@bedside/tv": "workspace:*",
     "@expo-google-fonts/plus-jakarta-sans": "^0.4.2",
     "@expo/metro-runtime": "~58.0.19",
     "expo": "~58.1.5",

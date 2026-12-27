@@ -12,3 +12,12 @@ On macOS, scripts/fetch-mediaremote-adapter.sh downloads and builds
 mediaremote-adapter (https://github.com/ungive/mediaremote-adapter),
 Copyright (c) 2025 Jonas van den Berg and contributors, BSD 3-Clause License.
 It is not included in this repository.
+
+packages/tv follows the Android TV Remote protocol v2 as implemented by
+androidtvremote2 (https://github.com/tronikos/androidtvremote2), Copyright
+tronikos and contributors, licensed under the Apache License 2.0, and polo.proto
+from Google's google-tv-pairing-protocol
+(https://android.googlesource.com/platform/external/google-tv-pairing-protocol),
+Copyright 2009 Google Inc., licensed under the Apache License 2.0. Message
+field numbers, key codes, feature bits and the pairing secret were taken from
+them; the TypeScript is written for bedside.
