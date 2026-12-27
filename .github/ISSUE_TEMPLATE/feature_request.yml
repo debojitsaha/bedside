@@ -1,0 +1,47 @@
+name: Feature request
+description: An idea for Bedside, or a site or app it should support
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      multiple: true
+      options:
+        - Phone app
+        - Apple Watch, widget or Siri shortcut
+        - Desktop app (Mac)
+        - Desktop app (Windows)
+        - Browser extension
+        - A new site or app to support
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Your devices
+      description: So we know where you'd use it.
+      placeholder: Android phone, Windows 11 PC, Edge
+  - type: input
+    id: site
+    attributes:
+      label: Site or app (if any)
+      placeholder: e.g. Disney+, Plex, Apple TV app
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: What are you trying to do today, and what gets in the way?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Bedside help?
+      description: Describe the feature as you picture it. Sketches or screenshots welcome.
+  - type: input
+    id: version
+    attributes:
+      label: Bedside version you're on
+      placeholder: "1.0.0"

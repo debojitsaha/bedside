@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Install help
+    url: https://github.com/debojitsaha/bedside#install
+    about: Steps for Mac, Windows, the browser extension, iPhone (Sideloadly) and Android.
+  - name: Downloads and older versions
+    url: https://github.com/debojitsaha/bedside/releases
+    about: Every release, to download or roll back.

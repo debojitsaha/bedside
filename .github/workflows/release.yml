@@ -1,13 +1,17 @@
 name: release
 # Push a tag like v1.0.0 to build every installer and publish them on a
-# GitHub Release. Older releases stay up, so rolling back means installing
-# the files from an earlier release.
+# GitHub Release. File names carry no version, so
+# https://github.com/debojitsaha/bedside/releases/latest/download/<name>
+# always gets the newest one. Older releases stay up: rolling back means
+# installing the files from an earlier release.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   windows:
@@ -27,22 +31,91 @@ jobs:
     needs: [windows, macos, extension, android, ios, ios-extras]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
-      - name: Name the files after the version
+      - name: Single files
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          set -euo pipefail
+          A="$PWD/artifacts"
           mkdir out
-          cp artifacts/bedside-ios/bedside.ipa "out/Bedside-$v-iphone.ipa"
-          cp artifacts/bedside-ios-extras/bedside-extras.ipa "out/Bedside-$v-iphone-extras.ipa"
-          cp artifacts/bedside-android/bedside-android.apk "out/Bedside-$v-android.apk"
-          cp artifacts/bedside-macos/bedside-macos.zip "out/Bedside-$v-mac.zip"
-          (cd artifacts/bedside-windows && zip -qr "../../out/Bedside-$v-windows.zip" .)
-          (cd artifacts/bedside-extension && zip -qr "../../out/Bedside-$v-extension.zip" .)
+          cp "$A/bedside-ios/bedside.ipa" out/Bedside-iphone.ipa
+          cp "$A/bedside-ios-extras/bedside-extras.ipa" out/Bedside-iphone-extras.ipa
+          cp "$A/bedside-android/bedside-android.apk" out/Bedside-android.apk
+          # Built with ditto on macOS; holds Bedside.app with its symlinks.
+          cp "$A/bedside-macos/bedside-macos.zip" out/Bedside-mac.zip
+          (cd "$A/bedside-windows" && zip -qr "$GITHUB_WORKSPACE/out/Bedside-windows.zip" .)
+          (cd "$A/bedside-extension" && zip -qr "$GITHUB_WORKSPACE/out/Bedside-extension.zip" .)
+      - name: Bundles
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          A="$PWD/artifacts"
+          install_txt() { sed "s/VERSION/$v/" ".github/release/INSTALL-$1.txt"; }
+          # Unpacks Bedside.app with its symlinks and executable bits, minus
+          # any AppleDouble files, so the ad-hoc signature stays valid.
+          unpack_mac() { mkdir -p "$1" && unzip -q "$A/bedside-macos/bedside-macos.zip" -x '__MACOSX/*' '*/._*' -d "$1"; }
+
+          # Mac: app + extension + iPhone app
+          m=stage/mac/Bedside
+          unpack_mac "$m"
+          cp -R "$A/bedside-extension" "$m/Bedside-extension"
+          cp out/Bedside-iphone.ipa "$m/"
+          cp LICENSE NOTICE "$m/"
+          install_txt mac > "$m/INSTALL.txt"
+          (cd stage/mac && zip -qry "$GITHUB_WORKSPACE/out/Bedside-mac-bundle.zip" Bedside)
+
+          # Windows: exe + extension + Android app (text files with CRLF for Notepad)
+          w=stage/windows/Bedside
+          mkdir -p "$w"
+          cp -R "$A/bedside-windows/." "$w/"
+          cp -R "$A/bedside-extension" "$w/Bedside-extension"
+          cp out/Bedside-android.apk "$w/"
+          install_txt windows | sed 's/$/\r/' > "$w/INSTALL.txt"
+          (cd stage/windows && zip -qr "$GITHUB_WORKSPACE/out/Bedside-windows-bundle.zip" Bedside)
+
+          # Everything
+          e=stage/all/Bedside
+          unpack_mac "$e/Mac"
+          mkdir -p "$e/Windows" "$e/iPhone" "$e/Android"
+          cp -R "$A/bedside-windows/." "$e/Windows/"
+          cp -R "$A/bedside-extension" "$e/Bedside-extension"
+          cp out/Bedside-iphone.ipa out/Bedside-iphone-extras.ipa "$e/iPhone/"
+          cp out/Bedside-android.apk "$e/Android/"
+          cp LICENSE NOTICE "$e/"
+          install_txt all | sed 's/$/\r/' > "$e/INSTALL.txt"
+          (cd stage/all && zip -qry "$GITHUB_WORKSPACE/out/Bedside-all.zip" Bedside)
+
           (cd out && sha256sum * > SHA256SUMS.txt)
           ls -la out
+          unzip -l out/Bedside-mac-bundle.zip | head -20
+      - name: Release notes from CHANGELOG.md
+        run: |
+          set -euo pipefail
+          v="${GITHUB_REF_NAME#v}"
+          awk -v h="## [$v]" 'index($0, "## ") == 1 { if (p) exit; if (index($0, h) == 1) { p = 1; next } } p' CHANGELOG.md > notes.md
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          cat >> notes.md <<EOF
+
+          ### Download
+
+          | File | What's inside |
+          | --- | --- |
+          | [Bedside-mac-bundle.zip]($base/Bedside-mac-bundle.zip) | Mac app, browser extension, iPhone app |
+          | [Bedside-windows-bundle.zip]($base/Bedside-windows-bundle.zip) | Windows app, browser extension, Android app |
+          | [Bedside-all.zip]($base/Bedside-all.zip) | Everything below |
+
+          Single files: Bedside-mac.zip, Bedside-windows.zip, Bedside-extension.zip, Bedside-iphone.ipa, Bedside-iphone-extras.ipa, Bedside-android.apk. Checksums in SHA256SUMS.txt. Install steps: [README](https://github.com/${GITHUB_REPOSITORY}#install).
+          EOF
+          cat notes.md
       - uses: softprops/action-gh-release@v3
         with:
           files: out/*
+          body_path: notes.md
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+
+  pages:
+    needs: publish
+    uses: ./.github/workflows/pages.yml

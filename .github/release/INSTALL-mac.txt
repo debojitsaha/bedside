@@ -1,0 +1,34 @@
+Bedside VERSION for Mac
+=======================
+
+In this folder
+  Bedside.app          the menu bar app for your Mac (Apple silicon, macOS 13 or later)
+  Bedside-extension/   the browser extension for Chrome, Edge or Brave
+  Bedside-iphone.ipa   the iPhone app (you sign it with your own Apple ID)
+
+1. Mac app
+   - Move Bedside.app to Applications.
+   - It isn't notarized, so the first time right-click it and choose Open, or run:
+       xattr -dr com.apple.quarantine /Applications/Bedside.app
+   - A Bedside icon appears in the menu bar. Allow Local Network, and allow
+     Accessibility when asked (needed for fullscreen, volume keys and the trackpad).
+
+2. Browser extension (optional, for Netflix, YouTube, Prime and JioHotstar extras)
+   - Open chrome://extensions, turn on Developer mode, click Load unpacked and
+     pick the Bedside-extension folder. Keep the folder where it is afterwards.
+
+3. iPhone app
+   - Install Sideloadly (https://sideloadly.io), plug in your iPhone, drag
+     Bedside-iphone.ipa onto it and sign in with your Apple ID.
+   - On the iPhone: Settings > General > VPN & Device Management > trust your
+     Apple ID, then turn on Developer Mode if iOS asks.
+   - With a free Apple ID the app runs for 7 days; install it again after that.
+
+4. Pair
+   - In the Bedside menu, choose Show Pairing Code, then scan the QR code with the
+     app. Or type the address and PIN, and check that the match code is the same
+     on both screens.
+
+Everything stays on your Wi-Fi: no account, no cloud.
+More help: https://github.com/debojitsaha/bedside#install
+Older versions: https://github.com/debojitsaha/bedside/releases

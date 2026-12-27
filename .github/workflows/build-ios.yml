@@ -1,5 +1,5 @@
 name: build-ios
-# Builds an unsigned bedside.ipa for iPhone (install it with xtool). Run it from the Actions tab ("Run workflow"),
+# Builds an unsigned bedside.ipa for iPhone (install it with Sideloadly). Run it from the Actions tab ("Run workflow"),
 # or run "build" to make every platform at once. The file appears under the
 # run's Artifacts for 14 days.
 on:
@@ -9,7 +9,7 @@ on:
 jobs:
   ios:
     # Builds an unsigned bedside.ipa for real iPhones. Sign and install it
-    # from your Mac with xtool (or Sideloadly): see the README.
+    # with Sideloadly and your Apple ID: see the README.
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7

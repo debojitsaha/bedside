@@ -1,0 +1,83 @@
+name: Bug report
+description: Something in Bedside doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please check the [open issues](https://github.com/debojitsaha/bedside/issues) first, and leave out anything private (PINs, addresses, names of your computers).
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      multiple: true
+      options:
+        - Phone app (iPhone)
+        - Phone app (Android)
+        - Apple Watch, widget or Siri shortcut
+        - Desktop app (Mac)
+        - Desktop app (Windows)
+        - Browser extension
+        - Pairing or connection
+        - Website or downloads
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Devices and OS versions
+      description: Phone model and OS, computer and OS, browser if it's about a site.
+      placeholder: iPhone 15, iOS 26.1 · MacBook Air M2, macOS 15.2 · Chrome 143
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Bedside version
+      description: In the app under Settings → About, and in the desktop app's menu.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: site
+    attributes:
+      label: What was playing?
+      multiple: true
+      options:
+        - Netflix
+        - YouTube
+        - Prime Video
+        - JioHotstar
+        - Spotify
+        - VLC or another desktop app
+        - Something else
+        - Not about playback
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Play an episode on Netflix in Chrome
+        2. Tap Skip intro on the phone
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Screenshots or a screen recording help a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: For the desktop app, `bedside-agent --headless` in a terminal prints a live log.
+      render: text

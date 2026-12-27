@@ -1,0 +1,32 @@
+Bedside VERSION for Windows
+===========================
+
+In this folder
+  bedside-agent.exe     the tray app for your PC (Windows 10 or 11)
+  Bedside-extension\    the browser extension for Chrome, Edge or Brave
+  Bedside-android.apk   the Android phone app
+  LICENSE, NOTICE       licence and credits
+
+1. Windows app
+   - Keep this folder somewhere permanent (for example Documents\Bedside) and run
+     bedside-agent.exe.
+   - It isn't signed, so SmartScreen warns: click More info, then Run anyway.
+   - A Bedside icon appears in the tray. Turn on Start Automatically in its menu
+     to keep it running after a restart.
+
+2. Browser extension (optional, for Netflix, YouTube, Prime and JioHotstar extras)
+   - Open chrome://extensions (or edge://extensions), turn on Developer mode,
+     click Load unpacked and pick the Bedside-extension folder.
+
+3. Android app
+   - Copy Bedside-android.apk to your phone (or download it there from the
+     Releases page), open it and allow installing from your browser or files app.
+
+4. Pair
+   - In the tray menu, choose Show Pairing Code, then scan the QR code with the
+     app. Or type the address and PIN, and check that the match code is the same
+     on both screens.
+
+Everything stays on your Wi-Fi: no account, no cloud.
+More help: https://github.com/debojitsaha/bedside#install
+Older versions: https://github.com/debojitsaha/bedside/releases

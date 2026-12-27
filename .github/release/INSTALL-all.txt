@@ -1,0 +1,29 @@
+Bedside VERSION, every download
+===============================
+
+  Mac/Bedside.app                  Mac menu bar app (Apple silicon, macOS 13 or later)
+  Windows/bedside-agent.exe        Windows tray app (Windows 10 or 11)
+  Bedside-extension/               browser extension for Chrome, Edge or Brave
+  iPhone/Bedside-iphone.ipa        iPhone app
+  iPhone/Bedside-iphone-extras.ipa iPhone app plus the home screen widget, Siri
+                                   shortcuts and Apple Watch app (if Sideloadly
+                                   can't sign it, use Bedside-iphone.ipa)
+  Android/Bedside-android.apk      Android app
+
+Mac:     move Bedside.app to Applications, right-click > Open the first time (or
+         run: xattr -dr com.apple.quarantine /Applications/Bedside.app), allow
+         Local Network and Accessibility.
+Windows: run bedside-agent.exe; on the SmartScreen warning click More info >
+         Run anyway.
+Browser: chrome://extensions > Developer mode > Load unpacked > Bedside-extension.
+iPhone:  sign and install the .ipa with Sideloadly (https://sideloadly.io) and your
+         Apple ID; trust it under Settings > General > VPN & Device Management and
+         turn on Developer Mode. Free Apple IDs: reinstall every 7 days.
+Android: open the .apk on the phone and allow installing from that app.
+
+Pair: Show Pairing Code in the Bedside menu, then scan the QR code, or type the
+address and PIN and check the match code.
+
+Everything stays on your Wi-Fi: no account, no cloud.
+More help: https://github.com/debojitsaha/bedside#install
+Older versions: https://github.com/debojitsaha/bedside/releases
