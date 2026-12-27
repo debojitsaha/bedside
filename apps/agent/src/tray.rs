@@ -1,7 +1,7 @@
 // Adapted from Remote Duo Host (https://github.com/iRunTech/remote-duo),
 // Copyright iRunTech, Apache License 2.0. Modified for bedside: updater,
 // codec, screen-recording and sign-in items removed; new menu, icon and
-// pairing page.
+// pairing window.
 
 //! Menu bar (macOS) / system tray (Windows, Linux) UI. The server runs on
 //! the tokio runtime; this owns the main thread's event loop.
@@ -11,11 +11,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};
-use tao::event::{Event, StartCause};
+use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
+use crate::pair_window::PairWindow;
 use crate::permissions;
 use crate::protocol::match_code;
 use crate::server::{self, Host, HostEvent};
@@ -59,8 +60,9 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
     runtime.spawn(server::run(host.clone(), events));
 
     let mut ui: Option<TrayUi> = None;
+    let mut pair_window: Option<PairWindow> = None;
     let mut next_permission_check = Instant::now();
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(move |event, target, control_flow| {
         *control_flow = ControlFlow::Wait;
         match event {
             // macOS wants the tray created once the loop is actually running.
@@ -78,6 +80,10 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
                 next_permission_check = Instant::now() + PERMISSION_POLL;
             }
             Event::UserEvent(UiEvent::Host(e)) => {
+                // The phone it was showing for is in: the code has done its job.
+                if matches!(e, HostEvent::Paired(_)) {
+                    pair_window = None;
+                }
                 if let Some(ui) = ui.as_mut() {
                     ui.on_host_event(e, &host);
                 }
@@ -94,7 +100,13 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
                         *control_flow = ControlFlow::Exit;
                     }
                 } else if e.id == ui.show_qr.id() {
-                    show_pairing_page(&host);
+                    match &pair_window {
+                        Some(w) => w.focus(),
+                        None => match PairWindow::open(target, &host) {
+                            Ok(w) => pair_window = Some(w),
+                            Err(e) => eprintln!("couldn't show the pairing code: {e:#}"),
+                        },
+                    }
                 } else if e.id == ui.forget.id() {
                     if confirm(
                         "Forget paired phones?",
@@ -108,6 +120,22 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
                     ui.toggle_login();
                 } else if e.id == ui.allow_accessibility.id() {
                     permissions::request_accessibility();
+                }
+            }
+            Event::WindowEvent { window_id, event, .. } if pair_window.as_ref().is_some_and(|w| w.id() == window_id) => {
+                match event {
+                    WindowEvent::CloseRequested => pair_window = None,
+                    WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } | WindowEvent::ThemeChanged(_) => {
+                        if let Some(w) = &pair_window {
+                            w.request_redraw();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::RedrawRequested(id) => {
+                if let Some(w) = pair_window.as_mut().filter(|w| w.id() == id) {
+                    w.draw();
                 }
             }
             _ => {}
@@ -216,6 +244,7 @@ impl TrayUi {
                 self.address.set_text(address_text(host));
                 self.set_warning(None);
             }
+            HostEvent::Paired(_) => {}
             HostEvent::Connected(d) => {
                 self.devices.insert(d);
                 self.refresh_phones();
@@ -332,86 +361,6 @@ fn login_item() -> Option<AutoLaunch> {
     AutoLaunchBuilder::new().set_app_name("bedside").set_app_path(&exe.to_string_lossy()).build().ok()
 }
 
-const LOGO_SVG: &str = include_str!("../../../assets/brand/logo.svg");
-
-/// Write the pairing page (QR code, address, PIN, match code) and open it in
-/// the default browser.
-fn show_pairing_page(host: &Host) {
-    let (Some(url), Some(address)) = (host.pairing_url(), host.address()) else {
-        eprintln!("no network address to pair with");
-        return;
-    };
-    let Ok(code) = qrcode::QrCode::new(url.as_bytes()) else { return };
-    let svg = code.render::<qrcode::render::svg::Color>().min_dimensions(240, 240).quiet_zone(false).build();
-    let page = pairing_page(&host.name, &svg, &address, &host.pairing.pin, &match_code(&host.identity.fingerprint));
-    // In this user's own config folder, readable by no one else: the page
-    // holds the PIN, so it must not sit in the shared temp folder.
-    let dir = crate::identity::config_dir();
-    let path = dir.join("pair.html");
-    if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| crate::identity::write_private(&path, page.as_bytes())) {
-        eprintln!("couldn't write pairing page: {e}");
-        return;
-    }
-    if let Err(e) = open::that(&path) {
-        eprintln!("couldn't open pairing page: {e}");
-    }
-}
-
-/// Midnight Grape dark, the app's default theme.
-fn pairing_page(name: &str, qr_svg: &str, address: &str, pin: &str, matching: &str) -> String {
-    format!(
-        r#"<!doctype html><html lang="en"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pair with Bedside</title>
-<style>
-  :root {{ --bg: #0F0B1E; --card: #2A1F4A; --fg: #F2EEFF; --accent: #7C5CFF; --muted: #9793A5; --line: #2F2B3E; }}
-  * {{ box-sizing: border-box; }}
-  body {{ margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
-         font: 500 14px/1.45 "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-         -webkit-font-smoothing: antialiased; }}
-  main {{ width: min(460px, calc(100vw - 36px)); padding: 32px 0; text-align: center; }}
-  .logo {{ width: 56px; height: 56px; color: var(--accent); display: block; margin: 0 auto 16px; }}
-  .logo svg {{ width: 100%; height: 100%; display: block; }}
-  h1 {{ font-size: 28px; font-weight: 800; letter-spacing: -0.01em; margin: 0; }}
-  .lead {{ color: var(--muted); margin: 6px 0 20px; }}
-  .card {{ background: var(--card); border-radius: 28px; padding: 18px; }}
-  .qr {{ background: #fff; border-radius: 22px; padding: 18px; display: inline-block; }}
-  .qr svg {{ display: block; width: 240px; height: 240px; }}
-  .hint {{ color: var(--muted); font-size: 13px; margin: 14px 4px 2px; }}
-  .facts {{ display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-top: 12px; }}
-  .fact.wide {{ grid-column: 1 / -1; }}
-  .fact {{ background: var(--card); border-radius: 24px; padding: 14px 12px; text-align: left; min-width: 0; }}
-  .label {{ color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }}
-  .value {{ font-size: 16px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }}
-  .value.big {{ font-size: 18px; font-weight: 800; letter-spacing: 0.02em; white-space: nowrap; }}
-  .note {{ color: var(--muted); font-size: 12px; margin-top: 16px; }}
-</style>
-<main>
-  <div class="logo">{logo}</div>
-  <h1>Pair with Bedside</h1>
-  <p class="lead">Scan this with the Bedside app on your phone to control {name}.</p>
-  <div class="card">
-    <div class="qr">{qr_svg}</div>
-    <p class="hint">No camera? Tap “Type it instead” and enter these.</p>
-  </div>
-  <div class="facts">
-    <div class="fact"><div class="label">Address</div><div class="value">{address}</div></div>
-    <div class="fact"><div class="label">PIN</div><div class="value big">{pin}</div></div>
-    <div class="fact wide"><div class="label">Match code</div><div class="value big">{matching}</div></div>
-  </div>
-  <p class="note">Your phone shows the same match code when it's talking to this computer.</p>
-</main>
-</html>"#,
-        logo = LOGO_SVG.trim(),
-        name = html_escape(name),
-        address = html_escape(address),
-    )
-}
-
-fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
-}
-
 /// The logo as a template image: black + alpha, 18 pt @2x.
 #[cfg(not(windows))]
 const TRAY_PNG: &[u8] = include_bytes!("../assets/tray-template.png");
@@ -508,14 +457,5 @@ mod tests {
             assert_eq!(rgba.len(), 36 * 36 * 4);
             assert!(rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
         }
-    }
-
-    #[test]
-    fn pairing_page_shows_the_codes() {
-        let page = pairing_page("Debo's <Mac>", "<svg></svg>", "192.168.1.5", "123456", "7F3A-91C2-DEAD-BEEF");
-        assert!(page.contains("Pair with Bedside"));
-        assert!(page.contains("Debo's &lt;Mac&gt;"));
-        assert!(page.contains(">123456<") && page.contains(">7F3A-91C2-DEAD-BEEF<") && page.contains(">192.168.1.5<"));
-        assert!(page.contains("viewBox=\"0 0 512 512\""));
     }
 }

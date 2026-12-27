@@ -33,6 +33,8 @@ const DEFAULT_PORT: u16 = 47900;
 #[derive(Debug, Clone)]
 pub enum HostEvent {
     Listening,
+    /// A new phone paired with the PIN (it connects right after).
+    Paired(String),
     Connected(String),
     Disconnected(String),
     Extension(bool),
@@ -43,6 +45,7 @@ impl fmt::Display for HostEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             HostEvent::Listening => write!(f, "listening for phones"),
+            HostEvent::Paired(d) => write!(f, "{d} paired"),
             HostEvent::Connected(d) => write!(f, "{d} connected"),
             HostEvent::Disconnected(d) => write!(f, "{d} disconnected"),
             HostEvent::Extension(true) => write!(f, "browser extension connected"),
@@ -312,7 +315,9 @@ where
     let (device, conn, kick) = match next_msg(&mut rx).await? {
         Some(ClientMsg::Hello { name, pin, token, .. }) => {
             match host.pairing.authorize(&name, pin.as_deref(), token.as_deref()) {
-                Ok(token) => {
+                Ok(granted) => {
+                    // A phone that came back with its token was paired before.
+                    let paired = token.as_deref() != Some(granted.as_str());
                     let Some((conn, kick)) = host.admit(&name) else {
                         let msg = "Too many phones are connected to this computer. Disconnect one, then try again.";
                         tx.send(text(&HostMsg::Error { msg: msg.into(), code: Some("busy") })).await?;
@@ -320,7 +325,7 @@ where
                     };
                     let macs = tokio::task::spawn_blocking(move || crate::macs::for_ip(local_ip)).await.unwrap_or_default();
                     tx.send(text(&HostMsg::Welcome {
-                        token,
+                        token: granted,
                         host: host.name.clone(),
                         os: std::env::consts::OS,
                         v: PROTOCOL_VERSION,
@@ -328,6 +333,9 @@ where
                         features: Some(features()),
                     }))
                     .await?;
+                    if paired {
+                        events(HostEvent::Paired(name.clone()));
+                    }
                     (name, conn, kick)
                 }
                 Err(msg) => {

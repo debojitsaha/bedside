@@ -185,10 +185,10 @@ Phase 1
   "Show Pairing Code…"; "Forget Paired Phones…"; separator; "● <phone name> connected" per connected phone or
   "No phone connected"; "● Browser extension connected/not connected"; accessibility item
   when needed (mac); separator; "Start Automatically"; "Version x"; separator; "Quit Bedside".
-- Pairing page (served/opened by Show Pairing Code): Bedside style (Plus Jakarta Sans
-  embedded or system fallback, Midnight Grape dark #0F0B1E/#2A1F4A/#F2EEFF/#7C5CFF,
-  radius 28 card, logo SVG, "Pair with Bedside", QR on white radius 22, three small cards
-  Address / PIN / Match).
+- Pairing window (opened by Show Pairing Code, closes once a phone pairs): Bedside style
+  (Plus Jakarta Sans embedded, Midnight Grape #0F0B1E/#2A1F4A/#F2EEFF, light set when the
+  system is light), "Pair with Bedside", QR on white radius 22, three small cards
+  Address / PIN / Match. Drawn into the app's own window; no page, nothing on disk.
 - Bonjour TXT: `fp`, `name`, `os` (mac|windows).
 - Tray icon from the new logo: template PNG (mac, black + alpha, 18pt @1x/@2x) and colour
   ICO for Windows (generated assets in apps/agent/assets/).
