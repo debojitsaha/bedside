@@ -1,96 +1,174 @@
-# bedside
+<p align="center">
+  <img src="assets/brand/logo-accent.svg" width="96" height="96" alt="Bedside logo">
+</p>
 
-Control what's playing on your Mac or Windows PC from your phone, from bed. Netflix, YouTube,
-Prime Video, JioHotstar, Spotify, VLC or anything else that plays, on the built-in screen or an
-external monitor.
+<h1 align="center">Bedside</h1>
 
-```
-iPhone app ──wss (pinned TLS, LAN)──▶ desktop agent ──▶ OS media (Windows SMTC / macOS Now Playing)
-                                           │          ├─▶ keyboard + trackpad
-                                           │          └─▶ volume keys
-                                           └─Native Messaging─▶ browser extension ─▶ Netflix, YouTube, Prime, JioHotstar
-```
+<p align="center"><b>Your computer's remote, from bed.</b></p>
 
-| Part | Path | Stack | State |
-| --- | --- | --- | --- |
-| Desktop agent | `apps/agent` | Rust, tray app, Bonjour, WSS with cert pinning | Builds and tests on Linux; Windows media module type-checks; CI builds macOS and Windows |
-| Phone app | `apps/mobile` | Expo SDK 58 + Expo Router, a native module (Swift and Kotlin) for the pinned socket | Typechecks, JS bundle builds; needs a run on a real phone |
-| Browser extension | `apps/extension` | MV3, TypeScript, esbuild | Typechecks and builds; site selectors need checking on the live sites |
-| Protocol | `packages/protocol` | zod schemas shared by phone and extension | See `docs/PROTOCOL.md` |
+<p align="center">
+  <a href="https://github.com/debojitsaha/bedside/releases/latest"><img src="https://img.shields.io/github/v/release/debojitsaha/bedside?label=latest&color=7C5CFF" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/debojitsaha/bedside?color=7C5CFF" alt="License: Apache-2.0"></a>
+  <a href="https://debojitsaha.github.io/bedside/"><img src="https://img.shields.io/badge/site-debojitsaha.github.io%2Fbedside-7C5CFF" alt="Website"></a>
+</p>
 
-The agent started from [Remote Duo Host](https://github.com/iRunTech/remote-duo) (Apache-2.0):
-pairing, TLS identity, Bonjour, input injection and the tray came from there. bedside adds the media
-layer, the extension bridge and its own phone app. See `NOTICE`.
+Bedside turns your iPhone or Android phone into a remote for whatever is playing on your Mac or
+Windows PC: Netflix, YouTube, Prime Video, JioHotstar, Spotify, VLC and anything else that plays,
+on the built-in screen or an external monitor. Play, pause, skip the intro, turn on subtitles, go
+fullscreen and change the volume without getting up. It works over your own Wi-Fi, encrypted,
+with no account and no cloud.
 
-## What works in this first cut
+## Download
 
-- **Pairing:** QR code (or the PIN) from the tray menu; the phone pins the agent's certificate.
-- **Now playing:** title, artist, artwork, position and duration for every OS media session and
-  every streaming tab, merged into one list; playing sessions first.
-- **Control:** play/pause, ±10 s, scrub to any point, next/previous where the app allows it.
-- **Streaming extras (extension):** skip intro/recap/ad, next episode, subtitles.
-- **Always:** volume up/down/mute and fullscreen (`f`) through OS key events, a gesture pad (tap,
-  swipe ← → to jump, ↑ ↓ for volume) with haptics.
-- **Theme:** System / Light / Dark in the phone app and the extension popup.
+Get the desktop app for your computer and the phone app for your phone. The bundles have both,
+plus the browser extension. You can also pick files on the [download page](https://debojitsaha.github.io/bedside/#download).
 
-Not yet: system volume as a slider, sleep timer, trackpad screen, off-LAN relay, Live Activity. See the plan doc for phases.
+| File | What's inside | For |
+| --- | --- | --- |
+| [**Bedside-mac-bundle.zip**](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-mac-bundle.zip) | Bedside.app, browser extension, iPhone app (.ipa), INSTALL.txt | Mac + iPhone |
+| [**Bedside-windows-bundle.zip**](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-windows-bundle.zip) | bedside-agent.exe, browser extension, Android app (.apk), INSTALL.txt | Windows + Android |
+| [**Bedside-all.zip**](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-all.zip) | Every file below in one zip | Everyone |
+| [Bedside-mac.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-mac.zip) | Bedside.app (Apple silicon, macOS 13 or later) | Mac |
+| [Bedside-windows.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-windows.zip) | bedside-agent.exe, LICENSE, NOTICE (Windows 10 or 11) | Windows |
+| [Bedside-extension.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-extension.zip) | Browser extension for Chrome, Edge and Brave | Any computer |
+| [Bedside-iphone.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone.ipa) | iPhone app | iPhone |
+| [Bedside-iphone-extras.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone-extras.ipa) | iPhone app plus home screen widget, Siri shortcuts and Apple Watch app | iPhone |
+| [Bedside-android.apk](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-android.apk) | Android app | Android |
 
-## Install on your devices
+Checksums: [SHA256SUMS.txt](https://github.com/debojitsaha/bedside/releases/latest/download/SHA256SUMS.txt).
+What changed: [CHANGELOG.md](CHANGELOG.md).
 
-Each device has its own workflow: **build-windows**, **build-macos**, **build-extension**,
-**build-android** and **build-ios**. Actions tab → pick one → **Run workflow**, then download the
-artifact from the finished run (kept for 14 days). **build** runs all five at once, and so does
-pushing a tag like `v0.1.0`.
+## Screens
 
-### Windows PC
+<p align="center">
+  <img src="docs/screens/remote.png" width="200" alt="Remote playing a YouTube video, with artwork, scrubber and controls">
+  <img src="docs/screens/appearance.png" width="200" alt="Appearance: mode, 15 themes and icon sets">
+  <img src="docs/screens/switcher.png" width="200" alt="Computers sheet with a Mac and a Windows PC">
+  <img src="docs/screens/sleep.png" width="200" alt="Sleep timer">
+</p>
 
-1. Download **bedside-windows**, unzip, run `bedside-agent.exe`. Windows SmartScreen warns because
-   it isn't signed: **More info → Run anyway**.
-2. A bed icon appears in the tray. Its menu has the PIN and **Show Pairing QR Code…**, and
-   **Start Automatically** keeps it running after a restart.
+<details>
+<summary><b>See more screens</b></summary>
+
+<br>
+
+| | | | |
+| :-: | :-: | :-: | :-: |
+| <img src="docs/screens/forget.png" width="180" alt="Swipe left to forget a computer"><br>Forget a computer | <img src="docs/screens/search.png" width="180" alt="Search Netflix, YouTube, Prime or Hotstar"><br>Search | <img src="docs/screens/idle.png" width="180" alt="Nothing playing"><br>Nothing playing | <img src="docs/screens/settings.png" width="180" alt="Settings"><br>Settings |
+
+Pairing, the trackpad, speed, audio, up next and the rest are in the live gallery below.
+
+</details>
+
+**Try them live:** the [screen gallery](https://debojitsaha.github.io/bedside/#screens) runs the real
+app screens in your browser, in all 15 themes, light or dark, with either icon set.
+
+## Features
+
+**Phone app (iPhone and Android)**
+- Remote with artwork, title and episode, a scrubber, play/pause, jump 10 s, previous/next,
+  skip intro, next episode, subtitles and fullscreen (with their on/off state).
+- A big touch area: tap to pause, swipe sideways to jump, swipe up or down for volume, with haptics.
+- Volume buttons, a slider, and your phone's own volume buttons.
+- Sleep timer (15 min to 1 hour, or the end of the episode): fades the volume, pauses and sleeps the display.
+- Lock screen controls, quick actions, home screen widgets, Siri shortcuts and an Apple Watch app.
+- Trackpad and keyboard, search Netflix, YouTube, Prime or JioHotstar, playback speed, audio track, up next.
+- Several computers: switch in a tap, long-press to forget, wake a sleeping one with Wake-on-LAN.
+- 15 themes in light and dark, Material Rounded or Lucide icons, an app icon that follows the theme.
+
+**Desktop app (Mac and Windows)**
+- Lives in the menu bar or tray: address, PIN, match code and a pairing QR code, connected phones
+  and extension status, Start Automatically, and a confirmation before quitting.
+- Controls every app that reports to the system's media controls (macOS Now Playing, Windows media
+  controls), plus system volume, keyboard and pointer.
+
+**Browser extension (Chrome, Edge, Brave)**
+- Netflix, YouTube, Prime Video and JioHotstar: artwork, episode names, skip intro/recap/ads, next
+  episode, subtitles, fullscreen, speed, audio tracks and up next where the site supports them.
+
+<h2 id="install">Install</h2>
+
+Bedside isn't in the app stores, so each device needs one extra step. The bundles include an
+`INSTALL.txt` with the same steps.
 
 ### Mac
 
-1. Download **bedside-macos**, unzip, move `Bedside.app` to Applications.
-2. It isn't notarized, so clear the download flag once, then open it:
-   `xattr -dr com.apple.quarantine /Applications/Bedside.app`
-3. A bed icon appears in the menu bar. Allow **Accessibility** when asked (for keys like fullscreen
-   and volume) and **Local Network**.
+1. Unzip and move **Bedside.app** to Applications.
+2. It isn't notarized, so the first time right-click it and choose **Open**, or run
+   `xattr -dr com.apple.quarantine /Applications/Bedside.app`.
+3. A Bedside icon appears in the menu bar. Allow **Local Network**, and allow **Accessibility** when
+   asked (fullscreen, volume keys, the keyboard and the trackpad need it).
+
+Needs an Apple silicon Mac with macOS 13 or later.
+
+### Windows
+
+1. Unzip to a folder you'll keep and run **bedside-agent.exe**.
+2. It isn't signed, so SmartScreen warns: **More info → Run anyway**.
+3. A Bedside icon appears in the tray. Turn on **Start Automatically** in its menu.
 
 ### Browser extension (Chrome, Edge, Brave), on each computer
 
-1. Download **bedside-extension** and unzip it.
-2. Open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** → the unzipped folder.
-3. That's it: the desktop app registers itself with the browser when it starts. The extension popup
-   shows **Connected to the bedside agent** while the desktop app runs.
-
-### Android phone
-
-Download **bedside-android**, open `bedside-android.apk` on the phone and allow installing from
-this source. Scan the QR code from the desktop app's menu.
+1. Unzip **Bedside-extension** somewhere you'll keep.
+2. Open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** → pick the folder.
+3. The desktop app registers itself with the browser when it starts; the extension popup shows
+   **Connected** while it runs.
 
 ### iPhone
 
-GitHub builds an unsigned `bedside.ipa` (artifact **bedside-ios**). iOS only runs apps signed for
-your device, so sign and install it from your Mac with [xtool](https://github.com/xtool-org/xtool),
-no Xcode needed for this step. A free Apple ID works for 7 days at a time; run the install again
-after that.
+iOS only runs apps signed for your device, so you sign the `.ipa` with your own Apple ID:
 
-```sh
-brew install xtool-org/tap/xtool
-xtool auth                    # sign in with your Apple ID
-xtool install bedside.ipa     # iPhone plugged in and unlocked
+1. Install [Sideloadly](https://sideloadly.io) on your Mac or PC, plug in the iPhone and drag in
+   **Bedside-iphone.ipa**. Sign in with your Apple ID.
+2. On the iPhone: Settings → General → VPN & Device Management → trust your Apple ID, then turn on
+   **Developer Mode** (Settings → Privacy & Security) when iOS asks.
+3. With a free Apple ID the app runs for 7 days; install it again after that.
+
+**Bedside-iphone-extras.ipa** adds the home screen widget, Siri shortcuts and the Apple Watch app.
+If Sideloadly can't sign it with your Apple ID, use the plain one.
+
+### Android
+
+Download **Bedside-android.apk** on the phone, open it and allow installing from your browser or
+files app.
+
+## Pairing
+
+1. On the computer, open the Bedside menu → **Show Pairing Code**.
+2. In the app, **Pair your computer** → scan the QR code. On iPhone, pointing the Camera app at it
+   works too (the `bedside://` link opens the app).
+3. Or tap **Type it instead**, enter the address and the 6-digit PIN, and check that the **match code**
+   on the phone is the same as the one in the computer's menu.
+
+Computers on your Wi-Fi also show up under **Nearby** on their own.
+
+## Privacy
+
+- Your phone talks straight to your computer over your local Wi-Fi. Nothing goes through a server.
+- The connection is encrypted (TLS), and the phone pins your computer's certificate when you pair,
+  so another device can't pretend to be it.
+- No account, no cloud, no analytics, in the apps or on the website.
+
+## Rollback
+
+Every version stays on the [Releases](https://github.com/debojitsaha/bedside/releases) page. To go
+back, download the files from an earlier release and install them over the current ones.
+
+## Building from source
+
+```
+iPhone/Android app ──wss (pinned TLS, LAN)──▶ desktop app ──▶ OS media (Windows SMTC / macOS Now Playing)
+                                                  │         ├─▶ keyboard + trackpad
+                                                  │         └─▶ volume
+                                                  └─Native Messaging─▶ browser extension ─▶ Netflix, YouTube, Prime, JioHotstar
 ```
 
-On the iPhone, trust your Apple ID once under Settings → General → VPN & Device Management, and turn
-on Developer Mode if iOS asks. Then scan the QR code, or point the Camera app at it: the
-`bedside://` link opens the app.
-
-If `xtool install` won't take the app, [Sideloadly](https://sideloadly.io) does the same signing
-from a Mac or a Windows PC. With Xcode on a recent macOS, `cd apps/mobile && npx expo run:ios
---device` also works.
-
-### From source, for development
+| Part | Path | Stack |
+| --- | --- | --- |
+| Desktop app | `apps/agent` | Rust tray app, Bonjour, WSS with certificate pinning |
+| Phone app | `apps/mobile` | Expo + Expo Router, NativeWind, a native module (Swift and Kotlin) for the pinned socket, discovery, lock screen and volume buttons |
+| Browser extension | `apps/extension` | MV3, TypeScript, esbuild |
+| Protocol | `packages/protocol` | zod schemas shared by the phone and the extension, see [`docs/PROTOCOL.md`](docs/PROTOCOL.md) |
 
 ```sh
 scripts/fetch-mediaremote-adapter.sh            # macOS only, once
@@ -98,20 +176,32 @@ cargo run -p bedside-agent                      # tray app
 cargo run -p bedside-agent -- --headless        # terminal: PIN, QR code, live now-playing log
 pnpm install && pnpm build:extension            # -> apps/extension/dist
 cd apps/mobile && npx expo run:android          # or run:ios --device
+cd apps/mobile && npx expo start --web          # web preview; add ?demo=remote-netflix for sample data
 ```
 
 Ports: 47900 (phones), 127.0.0.1:47901 (extension bridge). The extension ID is fixed:
 `bealmpllgnaialbgagbpdhkheeanjifi`.
 
-## Risks to know
+CI: each platform has its own workflow (**build-windows**, **build-macos**, **build-extension**,
+**build-android**, **build-ios**, **build-ios-extras**; **build** runs them all). Pushing a tag like
+`v1.0.0` runs **release**, which builds everything and publishes the files above on a GitHub Release.
+**pages** publishes the website and screen gallery from `site/`.
 
-- **macOS Now Playing** runs through mediaremote-adapter, which uses `/usr/bin/perl`'s access to
-  Apple's private MediaRemote framework. Apple can close this in any macOS release; browser sessions
-  keep working through the extension if it does.
-- **Site selectors** for skip intro and next episode change when sites redesign; every action also
-  falls back to finding a visible button by its label.
+### Known limits
+
+- **macOS Now Playing** goes through [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter),
+  which uses `/usr/bin/perl`'s access to Apple's private MediaRemote framework. Apple can close this
+  in any macOS release; browser sessions keep working through the extension if it does.
+- **Site buttons** for skip intro and next episode change when sites redesign; every action also falls
+  back to finding a visible button by its label.
 - **Netflix** seeking goes through Netflix's own page player, since setting `currentTime` breaks it.
 
-## License
+## Credits and license
 
-Apache-2.0. See `LICENSE` and `NOTICE`.
+Apache-2.0, see [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE).
+
+The desktop app started from [Remote Duo Host](https://github.com/iRunTech/remote-duo) by iRunTech
+(Apache-2.0): pairing, TLS identity, Bonjour, input injection and the tray came from there, and
+files adapted from it say so at the top. "Remote Duo" and its icon are trademarks of iRunTech; Bedside
+is not affiliated with or endorsed by iRunTech. On macOS, Bedside uses
+[mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) (BSD 3-Clause).
