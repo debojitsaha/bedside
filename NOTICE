@@ -16,3 +16,12 @@ It is not included in this repository.
 The desktop agent embeds Plus Jakarta Sans
 (https://github.com/tokotype/PlusJakartaSans), Copyright 2020 The Plus Jakarta
 Sans Project Authors, SIL Open Font License 1.1 (apps/agent/assets/fonts/OFL.txt).
+
+packages/tv follows the Android TV Remote protocol v2 as implemented by
+androidtvremote2 (https://github.com/tronikos/androidtvremote2), Copyright
+tronikos and contributors, licensed under the Apache License 2.0, and polo.proto
+from Google's google-tv-pairing-protocol
+(https://android.googlesource.com/platform/external/google-tv-pairing-protocol),
+Copyright 2009 Google Inc., licensed under the Apache License 2.0. Message
+field numbers, key codes, feature bits and the pairing secret were taken from
+them; the TypeScript is written for bedside.
