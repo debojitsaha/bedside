@@ -1,4 +1,4 @@
-// Artwork card (140 high, radius 28): the session's image, or a gradient with a
+// Artwork card (16:9 like video thumbnails, at most 200 high, radius 28): the session's image, or a gradient with a
 // film icon; the app badge bottom-left. A shimmer stands in while the image
 // loads. Swipe sideways to switch sessions: the card follows the finger,
 // slides out and the next one slides in (a plain switch with Reduce Motion).
@@ -120,7 +120,8 @@ export function Artwork({
   return (
     <View>
       <View
-        className="h-[140px] overflow-hidden rounded-[28px] bg-card"
+        className="overflow-hidden rounded-[28px] bg-card"
+        style={{ width: '100%', aspectRatio: 16 / 9, maxHeight: 200 }}
         onLayout={(e) => {
           width.value = e.nativeEvent.layout.width;
         }}
@@ -133,10 +134,20 @@ export function Artwork({
             </View>
           ) : null}
           {showImage ? (
+            // The whole image always shows (contain); a blurred copy fills any gap
+            // when its shape differs from the card, so nothing gets cropped.
+            <Image
+              source={{ uri: s.artwork }}
+              style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.55 }}
+              contentFit="cover"
+              blurRadius={24}
+            />
+          ) : null}
+          {showImage ? (
             <Image
               source={{ uri: s.artwork }}
               style={{ position: 'absolute', width: '100%', height: '100%' }}
-              contentFit="cover"
+              contentFit="contain"
               transition={220}
               onLoad={() => {
                 // Drop the shimmer once the image has faded in over it.

@@ -159,7 +159,7 @@ export function Scrubber({
 
   const label = (align: 'left' | 'right' | 'center', color: string, weight: 400 | 700, size: number) =>
     ({
-      fontFamily: Platform.OS === 'web' ? `${FONT[weight]}, "Plus Jakarta Sans", system-ui, sans-serif` : FONT[weight],
+      fontFamily: Platform.OS === 'web' ? `"Plus Jakarta Sans", ${FONT[weight]}, system-ui, sans-serif` : FONT[weight],
       fontWeight: Platform.OS === 'web' ? (String(weight) as '400') : undefined,
       fontSize: size,
       lineHeight: Math.round(size * 1.35),

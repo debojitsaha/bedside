@@ -45,7 +45,7 @@ export function Text({ size = 14, weight = 400, tone = 'fg', tabular, caps, clas
         {
           // The web build adds a fallback stack and the weight, so a browser that can't load the font still looks right.
           ...(Platform.OS === 'web'
-            ? { fontFamily: `${FONT[weight]}, "Plus Jakarta Sans", system-ui, sans-serif`, fontWeight: String(weight) as '400' }
+            ? { fontFamily: `"Plus Jakarta Sans", ${FONT[weight]}, system-ui, sans-serif`, fontWeight: String(weight) as '400' }
             : { fontFamily: FONT[weight] }),
           fontSize: size,
           lineHeight: Math.round(size * 1.35),
