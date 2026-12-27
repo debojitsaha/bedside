@@ -17,6 +17,7 @@ jobs:
     uses: ./.github/workflows/build-macos.yml
   extension:
     uses: ./.github/workflows/build-extension.yml
+    secrets: inherit
   android:
     uses: ./.github/workflows/build-android.yml
     secrets: inherit

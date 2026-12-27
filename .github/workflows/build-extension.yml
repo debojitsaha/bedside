@@ -1,7 +1,12 @@
 name: build-extension
-# Builds the browser extension for Chrome, Edge and Brave. Run it from the Actions tab ("Run workflow"),
-# or run "build" to make every platform at once. The file appears under the
-# run's Artifacts for 14 days.
+# Builds the browser extension for Chrome, Edge and Brave, and for Firefox. Run it
+# from the Actions tab ("Run workflow"), or run "build" to make every platform at
+# once. The files appear under the run's Artifacts for 14 days.
+#
+# Firefox only installs extensions Mozilla has signed. The xpi is signed as an
+# unlisted add-on with the AMO API key from these repository secrets:
+# AMO_JWT_ISSUER and AMO_JWT_SECRET. Without them the run uploads
+# Bedside-extension-firefox-unsigned.xpi, for testing only.
 on:
   workflow_dispatch:
   workflow_call:
@@ -22,4 +27,27 @@ jobs:
         with:
           name: bedside-extension
           path: apps/extension/dist/
+          retention-days: 14
+      - name: Sign the Firefox extension
+        working-directory: apps/extension
+        env:
+          # web-ext reads these as --api-key and --api-secret.
+          WEB_EXT_API_KEY: ${{ secrets.AMO_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEB_EXT_API_KEY" ] || [ -z "$WEB_EXT_API_SECRET" ]; then
+            echo "::warning::AMO_JWT_ISSUER or AMO_JWT_SECRET is not set: the Firefox xpi is unsigned and for testing only."
+            (cd dist-firefox && zip -qr ../Bedside-extension-firefox-unsigned.xpi .)
+            exit 0
+          fi
+          # AMO signs each version once, so every signed build gets a fourth number (yyDDDHHMM, UTC).
+          v="$(jq -r .version dist-firefox/manifest.json).$(date -u +%y%j%H%M)"
+          jq --arg v "$v" '.version = $v' dist-firefox/manifest.json > manifest.tmp && mv manifest.tmp dist-firefox/manifest.json
+          npx --yes web-ext@10.10.0 sign --channel unlisted --source-dir dist-firefox --artifacts-dir signed
+          mv signed/*.xpi Bedside-extension-firefox.xpi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bedside-extension-firefox
+          path: apps/extension/Bedside-extension-firefox*.xpi
           retention-days: 14

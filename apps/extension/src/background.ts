@@ -6,8 +6,10 @@ import type { AgentToExtension, SessionState } from '@bedside/protocol';
 const HOST = 'com.bedside.agent';
 const tabs = new Map<number, Omit<SessionState, 'id'>>();
 
-/** "Google Chrome", "Microsoft Edge", "Brave"…, so the agent can bring the browser to the front. */
+/** "Google Chrome", "Microsoft Edge", "Brave", "Firefox"…, so the agent can bring the browser to the front. */
 const browser: string | undefined = (() => {
+  // Firefox has no userAgentData.
+  if (/Firefox\//.test(navigator.userAgent)) return 'Firefox';
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const brands: { brand: string }[] = (navigator as any).userAgentData?.brands ?? [];
   const named = brands.map((b) => b.brand).filter((b) => !/not.?a.?brand|chromium/i.test(b));

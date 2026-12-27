@@ -53,6 +53,7 @@ fn mac_browser_app(brand: &str) -> Option<&'static str> {
         "Brave" => "Brave Browser",
         "Chromium" => "Chromium",
         "Opera" => "Opera",
+        "Firefox" => "Firefox",
         _ => return None,
     })
 }

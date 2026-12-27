@@ -35,8 +35,12 @@ fn main() -> anyhow::Result<()> {
         println!("bedside-agent {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
-    // Chrome starts us like this for the extension (its origin is the next argument).
-    if args.iter().any(|a| a == "--native-host" || a.starts_with("chrome-extension://")) {
+    // Chrome starts us like this for the extension (its origin is the next argument);
+    // Firefox passes our manifest's path and the add-on id.
+    if args
+        .iter()
+        .any(|a| a == "--native-host" || a.starts_with("chrome-extension://") || a == native_registration::FIREFOX_ID)
+    {
         return native_host::run();
     }
     if let Err(e) = native_registration::ensure() {

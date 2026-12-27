@@ -1,6 +1,7 @@
 target/
 node_modules/
 dist/
+dist-firefox/
 vendor/
 .expo/
 apps/mobile/ios/
