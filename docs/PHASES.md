@@ -163,7 +163,9 @@ New local Expo module, JS API in `modules/bedside-native/index.ts`, optional on 
   iOS: AVAudioSession playback category + mixWithOthers, loop a bundled 1 s silent audio
   file while enabled, MPNowPlayingInfoCenter + MPRemoteCommandCenter (skip intervals 10 s,
   changePlaybackPosition). Android: MediaSessionCompat + foreground service with a
-  MediaStyle notification (play/pause, back 10, fwd 10), `FOREGROUND_SERVICE_MEDIA_PLAYBACK`.
+  MediaStyle notification (play/pause, back 10, fwd 10), `FOREGROUND_SERVICE_MEDIA_PLAYBACK`;
+  event `onHeartbeat` each second while it runs, for the socket's pings and watchdog
+  (JS timers stop in the background on Android).
 - Phone volume buttons (Phase 2): `setVolumeButtonsEnabled(bool)`; event
   `onVolumeButton {direction: 'up'|'down'}`. iOS: KVO on AVAudioSession.outputVolume while
   the silent loop plays, reset to 0.5 with a hidden MPVolumeView slider after each press.
