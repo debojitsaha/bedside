@@ -19,6 +19,7 @@ jobs:
     uses: ./.github/workflows/build-extension.yml
   android:
     uses: ./.github/workflows/build-android.yml
+    secrets: inherit
   ios:
     uses: ./.github/workflows/build-ios.yml
   ios-extras:

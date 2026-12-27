@@ -126,6 +126,16 @@ impl Host {
         Some((id, kick))
     }
 
+    /// Revokes every paired phone and closes the connections that are open,
+    /// for a lost phone or someone who should no longer have control.
+    pub fn forget_phones(&self) -> usize {
+        let n = self.pairing.forget_all();
+        for c in self.controls.lock().unwrap().iter() {
+            c.kick.notify_one();
+        }
+        n
+    }
+
     fn release(&self, id: u64) {
         self.controls.lock().unwrap().retain(|c| c.id != id);
     }

@@ -1,15 +1,16 @@
 // Scan screen. Also where the bedside://pair?… link lands (the iPhone Camera
-// app opens it): pair straight away from its parameters.
-import { useLocalSearchParams } from 'expo-router';
+// app opens it). Any page or app can open such a link, so its fingerprint is
+// not trusted: the link only fills in the address and PIN, and the match code
+// check decides, as when the address is typed.
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef } from 'react';
 
 import { parsePairingLink } from '@bedside/protocol';
 import { useConnection } from '../lib/connection';
-import { goHome } from '../lib/nav';
 import { Scan } from '../screens/Scan';
 
 export default function Pair() {
-  const { pair } = useConnection();
+  const { pairManual } = useConnection();
   const params = useLocalSearchParams<{ addr?: string; name?: string; pin?: string; fp?: string }>();
   const done = useRef(false);
 
@@ -19,9 +20,9 @@ export default function Pair() {
     const link = parsePairingLink(`bedside://pair?${q.toString()}`);
     if (!link) return;
     done.current = true;
-    pair({ addr: link.addr, name: link.name || link.addr, fp: link.fp, pin: link.pin });
-    goHome();
-  }, [params.addr, params.pin, params.fp, params.name, pair]);
+    pairManual(link.addr, link.pin, link.name || link.addr);
+    router.replace('/match');
+  }, [params.addr, params.pin, params.fp, params.name, pairManual]);
 
   return <Scan />;
 }

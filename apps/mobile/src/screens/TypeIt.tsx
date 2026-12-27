@@ -1,6 +1,5 @@
 // Pair by typing the address and PIN from the Bedside menu. The next screen
-// checks the certificate's match code before the PIN is sent, unless the
-// computer was found on the Wi-Fi and its certificate is the one it advertised.
+// checks the certificate's match code before the PIN is sent.
 import * as Haptics from 'expo-haptics';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
@@ -52,12 +51,11 @@ interface Props {
   initialAddr?: string;
   initialPin?: string;
   autoFocus?: boolean;
-  /** From discovery: the fingerprint and name the computer advertised. */
-  expectedFp?: string;
+  /** From discovery or a link: what to call the computer until it says its name. */
   name?: string;
 }
 
-export function TypeIt({ initialAddr = '', initialPin = '', autoFocus = true, expectedFp, name }: Props) {
+export function TypeIt({ initialAddr = '', initialPin = '', autoFocus = true, name }: Props) {
   const { colors } = useTheme();
   const { pairManual } = useConnection();
   const [addr, setAddr] = useState(initialAddr);
@@ -151,7 +149,7 @@ export function TypeIt({ initialAddr = '', initialPin = '', autoFocus = true, ex
           label="Connect"
           disabled={!ready}
           onPress={() => {
-            pairManual(addr, pin, expectedFp, name);
+            pairManual(addr, pin, name);
             router.push('/match');
           }}
         />

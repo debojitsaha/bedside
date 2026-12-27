@@ -2,9 +2,19 @@ name: build-android
 # Builds the Android APK. Run it from the Actions tab ("Run workflow"),
 # or run "build" to make every platform at once. The file appears under the
 # run's Artifacts for 14 days.
+#
+# The APK is signed with the release key from these repository secrets:
+# ANDROID_KEYSTORE_BASE64 (the .jks file, base64), ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD. Without them a test build keeps
+# the template's debug key, which anyone has, and a release build fails.
 on:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      release:
+        description: Fail instead of shipping a debug-signed APK
+        type: boolean
+        default: false
 
 jobs:
   android:
@@ -26,10 +36,34 @@ jobs:
         run: npx expo prebuild --platform android --no-install
         env:
           CI: 1
-      - name: Build the APK (signed with the debug key, for sideloading)
+      - name: Build the APK
         working-directory: apps/mobile/android
         run: ./gradlew assembleRelease --no-daemon
-      - run: cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk bedside-android.apk
+      - name: Sign the APK with the release key
+        env:
+          RELEASE: ${{ inputs.release }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          apk=apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          if [ -z "$KEYSTORE" ]; then
+            if [ "$RELEASE" = "true" ]; then
+              echo "::error::ANDROID_KEYSTORE_BASE64 is not set, so the APK would ship with the public debug key."
+              exit 1
+            fi
+            echo "::warning::No release keystore: this APK keeps the debug key and is for testing only."
+            cp "$apk" bedside-android.apk
+            exit 0
+          fi
+          ks="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE" | base64 -d > "$ks"
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          "$apksigner" sign --ks "$ks" --ks-pass env:KS_PASS --ks-key-alias "$KEY_ALIAS" --key-pass env:KEY_PASS \
+            --out bedside-android.apk "$apk"
+          rm -f "$ks"
+          "$apksigner" verify --print-certs bedside-android.apk
       - uses: actions/upload-artifact@v7
         with:
           name: bedside-android
