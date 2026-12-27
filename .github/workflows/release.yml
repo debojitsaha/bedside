@@ -161,4 +161,5 @@ jobs:
 
   pages:
     needs: publish
+    if: ${{ !cancelled() && !failure() }}
     uses: ./.github/workflows/pages.yml
