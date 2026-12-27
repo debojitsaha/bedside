@@ -1,46 +1,81 @@
 name: release
 # Push a tag like v1.0.0 to build every installer and publish them on a
-# GitHub Release. File names carry no version, so
+# GitHub Release. Or run it from the Actions tab with a tag and the id of a green
+# build run: it then publishes that run's files without building again (no macOS
+# runner needed), and creates the tag on the current main. File names carry no version, so
 # https://github.com/debojitsaha/bedside/releases/latest/download/<name>
 # always gets the newest one. Older releases stay up: rolling back means
 # installing the files from an earlier release.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to create, like v1.0.0
+        required: true
+      build_run:
+        description: Run id of a build run whose files to publish
+        required: true
+      extras_run:
+        description: Run id holding bedside-ios-extras, if not the build run
+        required: false
 
 permissions:
+  actions: read
   contents: write
   pages: write
   id-token: write
 
 jobs:
   windows:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/build-windows.yml
   # The three macOS jobs run one after another, so the build asks for a single macOS
   # runner at a time instead of three.
   macos:
     needs: ios-extras
-    if: ${{ !cancelled() }}
+    if: ${{ github.event_name == 'push' && !cancelled() }}
     uses: ./.github/workflows/build-macos.yml
   extension:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/build-extension.yml
   android:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/build-android.yml
   ios:
+    if: github.event_name == 'push'
     uses: ./.github/workflows/build-ios.yml
   ios-extras:
     needs: ios
-    if: ${{ !cancelled() }}
+    if: ${{ github.event_name == 'push' && !cancelled() }}
     uses: ./.github/workflows/build-ios-extras.yml
 
   publish:
     needs: [windows, macos, extension, android, ios, ios-extras]
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - if: github.event_name == 'push'
+        uses: actions/download-artifact@v8
         with:
           path: artifacts
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          run-id: ${{ inputs.build_run }}
+          github-token: ${{ github.token }}
+      - if: github.event_name == 'workflow_dispatch' && inputs.extras_run != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: bedside-ios-extras
+          path: artifacts/bedside-ios-extras
+          run-id: ${{ inputs.extras_run }}
+          github-token: ${{ github.token }}
       - name: Single files
         run: |
           set -euo pipefail
@@ -56,7 +91,7 @@ jobs:
       - name: Bundles
         run: |
           set -euo pipefail
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           A="$PWD/artifacts"
           install_txt() { sed "s/VERSION/$v/" ".github/release/INSTALL-$1.txt"; }
           # Unpacks Bedside.app with its symlinks and executable bits, minus
@@ -99,9 +134,9 @@ jobs:
       - name: Release notes from CHANGELOG.md
         run: |
           set -euo pipefail
-          v="${GITHUB_REF_NAME#v}"
+          v="${TAG#v}"
           awk -v h="## [$v]" 'index($0, "## ") == 1 { if (p) exit; if (index($0, h) == 1) { p = 1; next } } p' CHANGELOG.md > notes.md
-          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           cat >> notes.md <<EOF
 
           ### Download
@@ -119,8 +154,10 @@ jobs:
         with:
           files: out/*
           body_path: notes.md
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ contains(env.TAG, '-') }}
 
   pages:
     needs: publish
