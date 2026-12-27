@@ -17,9 +17,6 @@ on:
       build_run:
         description: Run id of a build run whose files to publish
         required: true
-      extras_run:
-        description: Run id holding bedside-ios-extras, if not the build run
-        required: false
 
 permissions:
   actions: read
@@ -31,10 +28,10 @@ jobs:
   windows:
     if: github.event_name == 'push'
     uses: ./.github/workflows/build-windows.yml
-  # The three macOS jobs run one after another, so the build asks for a single macOS
-  # runner at a time instead of three.
+  # The macOS jobs run one after another, so the build asks for a single macOS
+  # runner at a time.
   macos:
-    needs: ios-extras
+    needs: ios
     if: ${{ github.event_name == 'push' && !cancelled() }}
     uses: ./.github/workflows/build-macos.yml
   extension:
@@ -50,13 +47,9 @@ jobs:
   ios:
     if: github.event_name == 'push'
     uses: ./.github/workflows/build-ios.yml
-  ios-extras:
-    needs: ios
-    if: ${{ github.event_name == 'push' && !cancelled() }}
-    uses: ./.github/workflows/build-ios-extras.yml
 
   publish:
-    needs: [windows, macos, extension, android, ios, ios-extras]
+    needs: [windows, macos, extension, android, ios]
     if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     env:
@@ -73,20 +66,12 @@ jobs:
           path: artifacts
           run-id: ${{ inputs.build_run }}
           github-token: ${{ github.token }}
-      - if: github.event_name == 'workflow_dispatch' && inputs.extras_run != ''
-        uses: actions/download-artifact@v8
-        with:
-          name: bedside-ios-extras
-          path: artifacts/bedside-ios-extras
-          run-id: ${{ inputs.extras_run }}
-          github-token: ${{ github.token }}
       - name: Single files
         run: |
           set -euo pipefail
           A="$PWD/artifacts"
           mkdir out
           cp "$A/bedside-ios/bedside.ipa" out/Bedside-iphone.ipa
-          cp "$A/bedside-ios-extras/bedside-extras.ipa" out/Bedside-iphone-extras.ipa
           cp "$A/bedside-android/bedside-android.apk" out/Bedside-android.apk
           # Built with ditto on macOS; holds Bedside.app with its symlinks.
           cp "$A/bedside-macos/bedside-macos.zip" out/Bedside-mac.zip
@@ -132,7 +117,7 @@ jobs:
           mkdir -p "$e/Windows" "$e/iPhone" "$e/Android"
           cp -R "$A/bedside-windows/." "$e/Windows/"
           cp -R "$A/bedside-extension" "$e/Bedside-extension"
-          cp out/Bedside-iphone.ipa out/Bedside-iphone-extras.ipa "$e/iPhone/"
+          cp out/Bedside-iphone.ipa "$e/iPhone/"
           cp out/Bedside-android.apk "$e/Android/"
           cp LICENSE NOTICE "$e/"
           install_txt all | sed 's/$/\r/' > "$e/INSTALL.txt"
@@ -159,7 +144,7 @@ jobs:
           | [Bedside-windows-bundle.zip]($base/Bedside-windows-bundle.zip) | Windows app, browser extension, Android app |
           | [Bedside-all.zip]($base/Bedside-all.zip) | Everything below |
 
-          Single files: Bedside-mac.zip, Bedside-windows.zip, Bedside-extension.zip,${firefox} Bedside-iphone.ipa, Bedside-iphone-extras.ipa, Bedside-android.apk. Checksums in SHA256SUMS.txt. Install steps: [README](https://github.com/${GITHUB_REPOSITORY}#install).
+          Single files: Bedside-mac.zip, Bedside-windows.zip, Bedside-extension.zip,${firefox} Bedside-iphone.ipa, Bedside-android.apk. Checksums in SHA256SUMS.txt. Install steps: [README](https://github.com/${GITHUB_REPOSITORY}#install).
           EOF
           cat notes.md
       - uses: softprops/action-gh-release@v3

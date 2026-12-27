@@ -4,10 +4,8 @@ Bedside VERSION, every download
   Mac/Bedside.app                  Mac menu bar app (Apple silicon, macOS 13 or later)
   Windows/bedside-agent.exe        Windows tray app (Windows 10 or 11)
   Bedside-extension/               browser extension for Chrome, Edge or Brave
-  iPhone/Bedside-iphone.ipa        iPhone app
-  iPhone/Bedside-iphone-extras.ipa iPhone app plus the home screen widget, Siri
-                                   shortcuts and Apple Watch app (if Sideloadly
-                                   can't sign it, use Bedside-iphone.ipa)
+  iPhone/Bedside-iphone.ipa        iPhone app with the home screen widget, Siri
+                                   shortcuts and Apple Watch app
   Android/Bedside-android.apk      Android app
 
 Mac:     move Bedside.app to Applications, right-click > Open the first time (or

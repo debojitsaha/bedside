@@ -72,8 +72,7 @@
     ['windows', 'Bedside-windows.zip', 'Windows', 'Tray app for Windows 10 and 11'],
     ['extension', 'Bedside-extension.zip', 'Chrome extension', 'For Chrome, Edge or Brave: artwork, skip intro, subtitles'],
     ['extension-firefox', 'Bedside-extension-firefox.xpi', 'Firefox extension', 'The same extension, signed by Mozilla for Firefox'],
-    ['iphone', 'Bedside-iphone.ipa', 'iPhone', 'Install with Sideloadly and your Apple ID'],
-    ['iphone-extras', 'Bedside-iphone-extras.ipa', 'iPhone extras', 'iPhone app plus widget, Siri shortcuts and Apple Watch'],
+    ['iphone', 'Bedside-iphone.ipa', 'iPhone', 'With widget, Siri shortcuts and Apple Watch; install with Sideloadly'],
     ['android', 'Bedside-android.apk', 'Android', 'Open it on the phone to install'],
   ];
 

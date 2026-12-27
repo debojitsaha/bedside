@@ -1,5 +1,6 @@
 name: build-ios
-# Builds an unsigned bedside.ipa for iPhone (install it with Sideloadly). Run it from the Actions tab ("Run workflow"),
+# Builds an unsigned bedside.ipa for iPhone with the home screen widget, Siri shortcuts and the
+# Apple Watch app (install it with Sideloadly). Run it from the Actions tab ("Run workflow"),
 # or run "build" to make every platform at once. The file appears under the
 # run's Artifacts for 14 days.
 on:
@@ -24,12 +25,13 @@ jobs:
         run: npx expo prebuild --platform ios
         env:
           CI: 1
+          BEDSIDE_APPLE_TARGETS: 1
       - name: Build for iPhone, unsigned
         working-directory: apps/mobile/ios
         run: |
           set +e
           xcodebuild -workspace Bedside.xcworkspace -scheme Bedside -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1
           status=$?
           grep -E "error:|\*\* BUILD" build.log | head -60
