@@ -6,6 +6,10 @@
 // Volume buttons: the session switches to remote playback with a relative
 // VolumeProviderCompat, so presses arrive here instead of changing the phone's
 // volume, also with the screen off while the notification is up.
+// React Native stops JS timers while the app is in the background, and with
+// them the socket's pings, so the computer would drop the phone after 20 s and
+// the lock screen would stop following it. While the service keeps the app up,
+// a heartbeat each second stands in for those timers (see connection.tsx).
 // All state is touched on the main thread only.
 
 package expo.modules.bedsidenative
@@ -48,11 +52,14 @@ object BedsideMedia {
   private const val CUSTOM_BACK = "bedside_back10"
   private const val CUSTOM_FWD = "bedside_fwd10"
   private const val ARTWORK_MAX_PX = 512
+  private const val HEARTBEAT_MS = 1000L
 
   /** (command, positionMs) → JS onRemoteCommand. */
   @Volatile var onCommand: ((String, Double?) -> Unit)? = null
   /** "up" | "down" → JS onVolumeButton. */
   @Volatile var onVolume: ((String) -> Unit)? = null
+  /** Each second while active → JS onHeartbeat. */
+  @Volatile var onHeartbeat: (() -> Unit)? = null
 
   private val main = Handler(Looper.getMainLooper())
   private val io = Executors.newSingleThreadExecutor()
@@ -124,6 +131,7 @@ object BedsideMedia {
   // MARK: Session + service (main thread)
 
   private fun update(ctx: Context) {
+    main.removeCallbacks(heartbeat)
     if (!active) {
       if (serviceRunning) ctx.stopService(Intent(ctx, BedsideMediaService::class.java))
       session?.run {
@@ -147,6 +155,14 @@ object BedsideMedia {
         // Android 12+ refuses a foreground service started from the background.
         Log.w(TAG, "couldn't start the media service", e)
       }
+    }
+    main.postDelayed(heartbeat, HEARTBEAT_MS)
+  }
+
+  private val heartbeat = object : Runnable {
+    override fun run() {
+      onHeartbeat?.invoke()
+      main.postDelayed(this, HEARTBEAT_MS)
     }
   }
 

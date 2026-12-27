@@ -13,7 +13,7 @@
 // until TCP gives up.
 import Constants from 'expo-constants';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { HostMsg, positionNow, PROTOCOL_VERSION, type ClientMsg, type SessionState } from '@bedside/protocol';
 import { BedsideNative, type DiscoveredService } from '../../modules/bedside-native';
@@ -124,6 +124,8 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const lastFp = useRef<string | null>(null);
   const attempt = useRef(0);
   const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** When that retry is due (0: none). */
+  const retryAt = useRef(0);
   const foreground = useRef(true);
   const current = useRef<Computer | null>(null);
   const live = useRef(false);
@@ -173,6 +175,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
     (c: Computer, quiet = false) => {
       if (!PinnedSocket) return;
       if (retry.current) clearTimeout(retry.current);
+      retryAt.current = 0;
       mode.current = 'remote';
       halted.current = false;
       current.current = c;
@@ -193,6 +196,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const stop = useCallback(() => {
     current.current = null;
     if (retry.current) clearTimeout(retry.current);
+    retryAt.current = 0;
     PinnedSocket?.close();
     resetLive();
     setComputer(null);
@@ -271,6 +275,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       const waiting = attempt.current === 0 && held.current.some((h) => h.until >= Date.now());
       const wait = waiting ? 0 : BACKOFF[Math.min(attempt.current, BACKOFF.length - 1)];
       attempt.current += 1;
+      retryAt.current = Date.now() + wait;
       retry.current = setTimeout(() => open(c, true), wait);
     };
 
@@ -357,12 +362,13 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
         lost(reason);
       }),
     ];
-    const ping = setInterval(() => {
+    const sendPing = () => {
       if (live.current) socket.send(JSON.stringify({ t: 'ping' }));
-    }, PING_MS);
+    };
+    const ping = setInterval(sendPing, PING_MS);
     // Watchdog: a socket that stopped answering (Wi-Fi power save, the computer
     // slept, a NAT dropped it) is closed and reopened, instead of eating taps.
-    const watchdog = setInterval(() => {
+    const checkSocket = () => {
       if (mode.current !== 'remote' || !current.current) return;
       const now = Date.now();
       const silent = live.current && now - lastRx.current > SILENT_MS;
@@ -371,7 +377,23 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       if (!silent && !probeFailed && !stuck) return;
       socket.close();
       lost('timed out');
-    }, 1000);
+    };
+    const watchdog = setInterval(checkSocket, 1000);
+    // Android stops JS timers in the background, so the computer would drop the
+    // phone for not pinging. While lock screen controls or volume buttons keep
+    // the app up there, a native heartbeat each second does the timers' work.
+    let beats = 0;
+    const heartbeat =
+      Platform.OS === 'android'
+        ? BedsideNative.onHeartbeat(() => {
+            if (foreground.current) return;
+            beats += 1;
+            if (beats % (PING_MS / 1000) === 0) sendPing();
+            const c = current.current;
+            if (c && !live.current && retryAt.current && Date.now() >= retryAt.current) open(c, true);
+            checkSocket();
+          })
+        : null;
     // Phones suspend us in the background: close cleanly, reconnect on return.
     const appState = AppState.addEventListener('change', (s) => {
       foreground.current = s === 'active';
@@ -389,6 +411,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       } else if (s === 'background' && c && !keepAlive.current) {
         live.current = false;
         if (retry.current) clearTimeout(retry.current);
+        retryAt.current = 0;
         socket.close();
       }
     });
@@ -407,6 +430,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       appState.remove();
       clearInterval(ping);
       clearInterval(watchdog);
+      heartbeat?.remove();
     };
   }, [open, setList, setPending, finishConfirm, volume]);
 
