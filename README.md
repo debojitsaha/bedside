@@ -144,11 +144,12 @@ To check a download wasn't altered, compare it with
 
 1. On the computer, open the Bedside menu → **Show Pairing Code**.
 2. In the app, **Pair your computer** → scan the QR code. On iPhone, pointing the Camera app at it
-   works too (the `bedside://` link opens the app).
+   works too (the `bedside://` link opens the app, which then asks you to check the match code).
 3. Or tap **Type it instead**, enter the address and the 6-digit PIN, and check that the **match code**
    on the phone is the same as the one in the computer's menu.
 
-Computers on your Wi-Fi also show up under **Nearby** on their own.
+Computers on your Wi-Fi also show up under **Nearby** on their own. Lost a phone? Choose **Forget
+Paired Phones** in the Bedside menu, then pair your own phones again.
 
 ## Privacy
 

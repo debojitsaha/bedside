@@ -3,6 +3,22 @@
 Downloads for every version are on the [Releases](https://github.com/debojitsaha/bedside/releases) page.
 To roll back, install the files from an earlier release.
 
+## [Unreleased]
+
+### Security
+
+- The match code is now 16 characters (64 bits of the certificate fingerprint), so a forged
+  certificate can't match it.
+- Pairing always asks you to check the match code. A computer found on the Wi-Fi, or a
+  `bedside://pair` or `bedside://type` link, no longer skips it, because anyone can announce a
+  fingerprint or send a link.
+- New **Forget Paired Phones** item in the menu bar and tray: every paired phone loses access,
+  for a lost phone or someone who shouldn't have control any more.
+- The pairing page is written to your own Bedside folder instead of the shared temp folder, and
+  the paired-phone list, the key and the pairing page are created readable by you only.
+- The Android APK is signed with a private release key instead of the public debug key. Phones
+  with an earlier APK have to uninstall it once before installing this one.
+
 ## [1.0.0] - 2026-12-27
 
 The first full release: a redesigned phone app, a Bedside tray app on Mac and Windows, and a
