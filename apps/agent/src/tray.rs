@@ -28,6 +28,12 @@ enum UiEvent {
 /// How often to re-check Accessibility while it's missing.
 const PERMISSION_POLL: Duration = Duration::from_secs(2);
 
+/// Start Automatically opens us with this, so the "Bedside is running"
+/// message only shows when the person opens Bedside themselves.
+const LOGIN_ARG: &str = "--login";
+
+const SHOW_PAIRING: &str = "Show Pairing Code…";
+
 /// Linux servers and SSH sessions have no desktop to put a tray in.
 pub fn available() -> bool {
     if cfg!(target_os = "linux") {
@@ -65,7 +71,12 @@ pub fn run(host: Arc<Host>, runtime: tokio::runtime::Runtime) -> anyhow::Result<
         match event {
             // macOS wants the tray created once the loop is actually running.
             Event::NewEvents(StartCause::Init) => match TrayUi::new(&host) {
-                Ok(t) => ui = Some(t),
+                Ok(t) => {
+                    ui = Some(t);
+                    if !std::env::args().any(|a| a == LOGIN_ARG) {
+                        show_running();
+                    }
+                }
                 Err(e) => {
                     eprintln!("couldn't create tray icon: {e}");
                     *control_flow = ControlFlow::Exit;
@@ -148,7 +159,7 @@ impl TrayUi {
             false,
             None,
         );
-        let show_qr = MenuItem::new("Show Pairing Code…", true, None);
+        let show_qr = MenuItem::new(SHOW_PAIRING, true, None);
         let forget = MenuItem::new("Forget Paired Phones…", true, None);
         let warning = MenuItem::new("", false, None);
         let browser = MenuItem::new(extension_text(false), false, None);
@@ -319,6 +330,23 @@ fn confirm(_title: &str, _description: &str, _action: &str) -> bool {
     true
 }
 
+/// Bedside has no window, so say where it went and what to do next.
+#[cfg(any(target_os = "macos", windows))]
+fn show_running() {
+    let place = if cfg!(target_os = "macos") {
+        "It lives in the menu bar at the top of your screen."
+    } else {
+        "It lives in the system tray, next to the clock. If you don't see its icon, click the ^ arrow there."
+    };
+    rfd::MessageDialog::new()
+        .set_title("Bedside is running")
+        .set_description(format!("{place} Click the icon and choose {SHOW_PAIRING} to pair your phone."))
+        .show();
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+fn show_running() {}
+
 fn address_text(host: &Host) -> String {
     format!("Address {}", host.address().unwrap_or_else(|| "not on a network".into()))
 }
@@ -329,7 +357,12 @@ fn extension_text(connected: bool) -> &'static str {
 
 fn login_item() -> Option<AutoLaunch> {
     let exe = std::env::current_exe().ok()?;
-    AutoLaunchBuilder::new().set_app_name("bedside").set_app_path(&exe.to_string_lossy()).build().ok()
+    AutoLaunchBuilder::new()
+        .set_app_name("bedside")
+        .set_app_path(&exe.to_string_lossy())
+        .set_args(&[LOGIN_ARG])
+        .build()
+        .ok()
 }
 
 const LOGO_SVG: &str = include_str!("../../../assets/brand/logo.svg");
