@@ -53,9 +53,9 @@ Older versions are on the [Releases](https://github.com/debojitsaha/bedside/rele
 
 | | | | |
 | :-: | :-: | :-: | :-: |
-| <img src="docs/screens/forget.png" width="180" alt="Swipe left to forget a computer"><br>Forget a computer | <img src="docs/screens/search.png" width="180" alt="Search Netflix, YouTube, Prime or Hotstar"><br>Search | <img src="docs/screens/idle.png" width="180" alt="Nothing playing"><br>Nothing playing | <img src="docs/screens/settings.png" width="180" alt="Settings"><br>Settings |
+| <img src="docs/screens/welcome.png" width="180" alt="Welcome screen"><br>Welcome | <img src="docs/screens/match.png" width="180" alt="Check the match code when pairing"><br>Check the code | <img src="docs/screens/search.png" width="180" alt="Search Netflix, YouTube, Prime or Hotstar"><br>Search | <img src="docs/screens/settings.png" width="180" alt="Settings"><br>Settings |
 
-Pairing, the trackpad, speed, audio, up next and the rest are in the live gallery below.
+The trackpad, speed, audio, up next and the rest are in the live gallery below.
 
 </details>
 

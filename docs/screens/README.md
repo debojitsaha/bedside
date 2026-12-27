@@ -1,6 +1,6 @@
 # Screens for the README
 
-Real iPhone screenshots (Burnt Copper theme), resized to 600 px wide.
+Rendered from the web build's demo mode on the live site (Midnight Grape, dark), 400 px wide.
 
 | File | Screen |
 | --- | --- |
@@ -8,10 +8,10 @@ Real iPhone screenshots (Burnt Copper theme), resized to 600 px wide.
 | `appearance.png` | Appearance: mode, themes, icon sets |
 | `switcher.png` | Computers sheet |
 | `sleep.png` | Sleep timer |
-| `forget.png` | Swipe left to forget a computer |
+| `welcome.png` | Welcome |
+| `match.png` | Check the match code |
 | `search.png` | Search sheet |
-| `idle.png` | Nothing playing |
 | `settings.png` | Settings |
 
-Every other screen runs live in the gallery at https://debojitsaha.github.io/bedside/#screens
-(the web build's demo mode: `/?demo=<screen>&theme=<slug>&mode=dark|light&icons=material|lucide`).
+To redo one, open `https://debojitsaha.github.io/bedside/app/?demo=<screen>&theme=midnight-grape&mode=dark`
+in a narrow window. Every screen runs live in the gallery at https://debojitsaha.github.io/bedside/#screens.
