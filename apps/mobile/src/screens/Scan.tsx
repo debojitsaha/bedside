@@ -40,7 +40,7 @@ function Nearby() {
       goHome();
       return;
     }
-    router.push({ pathname: '/type', params: { addr: addrOf(s), name: s.displayName ?? s.name, ...(fp ? { fp } : {}) } });
+    router.push({ pathname: '/type', params: { addr: addrOf(s), name: s.displayName ?? s.name } });
   };
 
   return (

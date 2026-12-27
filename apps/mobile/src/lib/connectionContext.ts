@@ -34,8 +34,6 @@ export interface PendingPair {
   pin: string;
   fp: string | null;
   error: string | null;
-  /** Fingerprint the computer advertised on the Wi-Fi: when the certificate matches it, the code check is skipped. */
-  expectedFp?: string;
 }
 
 export interface Connection {
@@ -68,7 +66,7 @@ export interface Connection {
   /** Save a computer from its pairing QR code and switch to it. */
   pair: (c: Computer) => Promise<void>;
   /** Typed pairing, step 1: open the address and show its certificate's match code. */
-  pairManual: (addr: string, pin: string, expectedFp?: string, name?: string) => void;
+  pairManual: (addr: string, pin: string, name?: string) => void;
   /** Step 2, after the codes match: send the PIN. Resolves true once paired. */
   confirmPair: () => Promise<boolean>;
   cancelPair: () => void;

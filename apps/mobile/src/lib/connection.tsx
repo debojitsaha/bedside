@@ -470,7 +470,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   );
 
   const pairManual = useCallback(
-    (addr: string, pin: string, expectedFp?: string, name?: string) => {
+    (addr: string, pin: string, name?: string) => {
       if (!PinnedSocket) return;
       const a = normalizeAddr(addr);
       before.current = current.current;
@@ -478,7 +478,7 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
       setStatus(list.current.length ? 'idle' : 'unpaired');
       mode.current = 'probe';
       probeOpen.current = false;
-      setPending({ addr: a, name: name || a.replace(/:\d+$/, ''), pin, fp: null, error: null, expectedFp: expectedFp?.toLowerCase() });
+      setPending({ addr: a, name: name || a.replace(/:\d+$/, ''), pin, fp: null, error: null });
       PinnedSocket.connect(`wss://${a}`, '');
     },
     [stop, setPending],
