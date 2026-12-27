@@ -27,3 +27,15 @@ export function agentError(msg: string, code?: string): string {
 export function isFatal(msg: string): boolean {
   return /wrong pin|too many wrong|pairing is turned off/i.test(msg);
 }
+
+/** Why a TV socket closed or failed, in plain words. */
+export function tvError(reason: string): string {
+  const r = reason.toLowerCase();
+  if (r.includes('not built')) return "This build of Bedside can't talk to TVs yet.";
+  if (r.includes('fingerprint') || r.includes('certificate') || r.includes('trust')) {
+    return "This TV's identity changed (was it reset?). Forget it and pair again.";
+  }
+  if (r.includes('refused')) return "The TV turned the connection down. Check it's an Android TV or Google TV.";
+  if (r.includes('timed out') || r.includes('timeout')) return "The TV didn't answer. Check it's on and on this Wi-Fi.";
+  return "Can't reach the TV. Check both are on the same Wi-Fi.";
+}

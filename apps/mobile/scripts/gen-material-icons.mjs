@@ -67,6 +67,11 @@ const ICONS = {
   power: ['power_settings_new'],
   trash: ['delete'],
   wifi: ['wifi'],
+  tv: ['tv'],
+  home: ['home'],
+  ret: ['undo'],
+  up: ['keyboard_arrow_up'],
+  left: ['keyboard_arrow_left'],
 };
 
 function read(names) {

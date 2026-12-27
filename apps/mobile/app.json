@@ -11,9 +11,10 @@
       "bundleIdentifier": "com.debojitsaha.bedside",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocalNetworkUsageDescription": "Bedside finds and controls your computers on this Wi-Fi network.",
+        "NSLocalNetworkUsageDescription": "Bedside finds and controls your computers and TVs on this Wi-Fi network.",
         "NSBonjourServices": [
-          "_bedside._tcp"
+          "_bedside._tcp",
+          "_androidtvremote2._tcp"
         ],
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true

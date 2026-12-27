@@ -3,6 +3,8 @@
 // (a second resolve fails with FAILURE_ALREADY_ACTIVE), so found services wait
 // in a queue and resolve one by one, with a watchdog in case a resolve never
 // calls back. resolveService is deprecated on API 34 but still works there.
+// A second instance finds Android TVs (`_androidtvremote2._tcp`, TXT key bt)
+// and reports them under their own event names.
 // All state is touched on the main thread only.
 
 package expo.modules.bedsidenative
@@ -19,6 +21,9 @@ import java.net.InetAddress
 
 class BedsideDiscovery(
   context: Context,
+  private val type: String = "_bedside._tcp",
+  private val foundEvent: String = "onService",
+  private val lostEvent: String = "onServiceLost",
   private val emit: (String, Map<String, Any?>) -> Unit
 ) {
   private val nsd = context.applicationContext.getSystemService(Context.NSD_SERVICE) as NsdManager
@@ -50,13 +55,13 @@ class BedsideDiscovery(
         override fun onServiceLost(info: NsdServiceInfo) {
           main.post {
             queue.removeAll { it.serviceName == info.serviceName }
-            emit("onServiceLost", mapOf("name" to info.serviceName))
+            emit(lostEvent, mapOf("name" to info.serviceName))
           }
         }
       }
       listener = l
       try {
-        nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, l)
+        nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l)
       } catch (e: Exception) {
         Log.w(TAG, "couldn't start discovery", e)
         listener = null
@@ -129,7 +134,8 @@ class BedsideDiscovery(
     text("fp")?.let { body["fp"] = it.lowercase() }
     text("os")?.let { body["os"] = it }
     text("name")?.let { body["displayName"] = it }
-    emit("onService", body)
+    text("bt")?.let { body["bt"] = it.lowercase() }
+    emit(foundEvent, body)
   }
 
   @Suppress("DEPRECATION")
@@ -146,7 +152,6 @@ class BedsideDiscovery(
   }
 
   private companion object {
-    const val TYPE = "_bedside._tcp"
     const val TAG = "BedsideDiscovery"
   }
 }

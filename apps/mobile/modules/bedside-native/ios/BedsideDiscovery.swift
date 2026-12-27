@@ -1,4 +1,6 @@
 // Finds Bedside agents on the Wi-Fi (`_bedside._tcp`, TXT keys fp, name, os).
+// A second instance finds Android TVs (`_androidtvremote2._tcp`, TXT key bt)
+// and reports them under their own event names.
 //
 // Browsing uses NWBrowser: it delivers the TXT record with each result and clean
 // added / changed / removed updates. Resolving to host and port uses NetService
@@ -13,8 +15,9 @@ import Foundation
 import Network
 
 final class BedsideDiscovery: NSObject, NetServiceDelegate {
-  static let serviceType = "_bedside._tcp"
-
+  private let serviceType: String
+  private let foundEvent: String
+  private let lostEvent: String
   private let emit: (String, [String: Any?]) -> Void
   private let queue = DispatchQueue(label: "bedside.discovery")
   // On `queue`:
@@ -30,7 +33,13 @@ final class BedsideDiscovery: NSObject, NetServiceDelegate {
     var fallbackHost: String?
   }
 
-  init(emit: @escaping (String, [String: Any?]) -> Void) {
+  init(
+    type: String = "_bedside._tcp", found: String = "onService", lost: String = "onServiceLost",
+    emit: @escaping (String, [String: Any?]) -> Void
+  ) {
+    self.serviceType = type
+    self.foundEvent = found
+    self.lostEvent = lost
     self.emit = emit
     super.init()
   }
@@ -59,7 +68,7 @@ final class BedsideDiscovery: NSObject, NetServiceDelegate {
   private func startBrowser() {
     guard wanted, browser == nil else { return }
     let browser = NWBrowser(
-      for: .bonjourWithTXTRecord(type: Self.serviceType, domain: nil), using: NWParameters())
+      for: .bonjourWithTXTRecord(type: serviceType, domain: nil), using: NWParameters())
     browser.browseResultsChangedHandler = { [weak self] _, changes in
       self?.handle(changes)
     }
@@ -110,7 +119,7 @@ final class BedsideDiscovery: NSObject, NetServiceDelegate {
   private func resolve(name: String, domain: String, txt: [String: String]) {
     pending[name]?.service.stop()
     let service = NetService(
-      domain: domain.isEmpty ? "local." : domain, type: Self.serviceType + ".", name: name)
+      domain: domain.isEmpty ? "local." : domain, type: serviceType + ".", name: name)
     service.delegate = self
     pending[name] = Pending(service: service, txt: txt, fallbackHost: nil)
     service.resolve(withTimeout: 5)
@@ -119,7 +128,7 @@ final class BedsideDiscovery: NSObject, NetServiceDelegate {
   private func lost(_ name: String) {
     pending[name]?.service.stop()
     pending[name] = nil
-    emit("onServiceLost", ["name": name])
+    emit(lostEvent, ["name": name])
   }
 
   private func publish(_ p: Pending, host: String) {
@@ -131,7 +140,8 @@ final class BedsideDiscovery: NSObject, NetServiceDelegate {
     if let fp = p.txt["fp"], !fp.isEmpty { body["fp"] = fp.lowercased() }
     if let os = p.txt["os"], !os.isEmpty { body["os"] = os }
     if let display = p.txt["name"], !display.isEmpty { body["displayName"] = display }
-    emit("onService", body)
+    if let bt = p.txt["bt"], !bt.isEmpty { body["bt"] = bt.lowercased() }
+    emit(foundEvent, body)
   }
 
   func netServiceDidResolveAddress(_ sender: NetService) {

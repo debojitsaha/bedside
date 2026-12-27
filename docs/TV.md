@@ -4,8 +4,9 @@ Bedside will control smart TVs straight from the phone over Wi-Fi. The laptop is
 agent can be off. This page covers Android TV and Google TV first (Sony, TCL, Mi, OnePlus, Hisense,
 most set-top boxes, and the Airtel Xstream Box), then the plan for LG and Samsung. Issues #8 and #9.
 
-What exists today: the protocol in `packages/tv` (TypeScript, tested). Still to build: the native
-TLS socket, discovery of TVs, and the screens. The app behaves exactly as before until those land.
+What exists today: the protocol in `packages/tv` (TypeScript, tested), discovery of TVs, the
+pairing and remote screens (`src/lib/tv.ts`, `src/screens/TvPair.tsx`, `src/screens/TvRemote.tsx`).
+Still to build: the native TLS socket. Computers work exactly as before.
 
 ## Android TV and Google TV
 
@@ -20,9 +21,10 @@ TVs advertise `_androidtvremote2._tcp` over mDNS. The service name is the TV's n
 TV"); the TXT record usually has `bt` (the Bluetooth MAC, a handy stable id). The advertised port
 is the remote service, 6466; pairing is always on 6467.
 
-The existing discovery in `modules/bedside-native` browses `_bedside._tcp`. It browses a second type
-the same way (NWBrowser on iOS, NsdManager on Android) and reports TVs with a `kind: 'tv'` field.
-iOS also needs `_androidtvremote2._tcp` added to `NSBonjourServices` in `app.json`.
+The existing discovery in `modules/bedside-native` browses `_bedside._tcp`. A second instance of the
+same class browses `_androidtvremote2._tcp` (NWBrowser on iOS, NsdManager on Android) whenever
+discovery runs, and reports TVs as their own events, `onTv` / `onTvLost`, so the computer list
+never sees them. iOS also lists `_androidtvremote2._tcp` in `NSBonjourServices` in `app.json`.
 
 ### The phone's certificate
 

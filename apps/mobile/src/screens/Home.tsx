@@ -126,7 +126,7 @@ export function Home({ sheetOpen = false }: { sheetOpen?: boolean }) {
   let body;
   switch (kind) {
     case 'welcome':
-      body = <Welcome />;
+      body = <Welcome onTv={openSheet} />;
       break;
     case 'unsupported':
       body = (
@@ -161,7 +161,7 @@ export function Home({ sheetOpen = false }: { sheetOpen?: boolean }) {
           {body}
         </Animated.View>
       </LayoutAnimationConfig>
-      {kind !== 'welcome' && kind !== 'unsupported' ? (
+      {kind !== 'unsupported' ? (
         <>
           <GestureGuide visible={guide} onDone={() => set({ guideSeen: true })} />
           <ComputersSheet visible={sheet && !guide} onClose={() => setSheet(false)} />

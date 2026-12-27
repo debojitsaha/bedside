@@ -2,7 +2,9 @@
 // hold-to-forget action, or long-press to forget), Add a computer, and
 // Reconnect / hold-to-Disconnect for the active one. While open,
 // discovery marks computers online or offline; offline ones that sent their
-// MAC addresses get a Wake pill.
+// MAC addresses get a Wake pill. Below them, TVs: paired ones (tap for the TV
+// remote, long-press or swipe to forget), ones found on the Wi-Fi (tap to
+// pair) and Add a TV.
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, PanResponder, Platform, View } from 'react-native';
@@ -10,8 +12,9 @@ import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } f
 
 import { useConnection } from '../lib/connection';
 import { useHaptics } from '../lib/settings';
-import type { Computer } from '../lib/storage';
+import type { Computer, Tv } from '../lib/storage';
 import { useTheme } from '../lib/theme';
+import { forgetTv, useFoundTvs, useTv } from '../lib/tv';
 import { canWake, useWake } from '../lib/wake';
 import { Icon } from './Icon';
 import { fadeIn, HoldButton, Skeleton, SPRING_SNAP } from './motion';
@@ -94,6 +97,9 @@ export function ComputersSheet({ visible, onClose }: { visible: boolean; onClose
   const { tick } = useHaptics();
   const { status, computer, computers, online, connectTo, reconnect, disconnect, forget, startDiscovery } = useConnection();
   const wake = useWake();
+  const { tvs } = useTv();
+  // Listens before discovery starts, so no TV found early is missed.
+  const found = useFoundTvs(visible);
 
   useEffect(() => (visible ? startDiscovery() : undefined), [visible, startDiscovery]);
 
@@ -122,6 +128,18 @@ export function ComputersSheet({ visible, onClose }: { visible: boolean; onClose
     const go = () => forget(c.fp);
     if (Platform.OS === 'web') return go();
     Alert.alert(`Forget ${c.name}?`, 'You can pair it again from the Bedside menu on that computer.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Forget', style: 'destructive', onPress: go },
+    ]);
+  };
+
+  const seen = (tv: Tv) => found.some((f) => (tv.bt && f.bt === tv.bt) || f.host === tv.host);
+  const unpaired = found.filter((f) => !tvs.some((tv) => (f.bt && tv.bt === f.bt) || tv.host === f.host));
+
+  const confirmForgetTv = (tv: Tv) => {
+    const go = () => forgetTv(tv.fp);
+    if (Platform.OS === 'web') return go();
+    Alert.alert(`Forget ${tv.name}?`, 'You can pair it again with Add a TV.', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Forget', style: 'destructive', onPress: go },
     ]);
@@ -194,6 +212,47 @@ export function ComputersSheet({ visible, onClose }: { visible: boolean; onClose
           </View>
         </View>
       ) : null}
+      <ListGroup inset label="TVs" className="mt-6">
+        {tvs.map((tv) => (
+          <SwipeRow key={tv.fp} onForget={() => forgetTv(tv.fp)}>
+            {(guard) => (
+              <ListRow
+                icon="tv"
+                label={tv.name}
+                detail={seen(tv) ? 'Online · tap for the remote' : 'Tap for the remote'}
+                onPress={guard(() => {
+                  tick();
+                  onClose();
+                  router.push({ pathname: '/tv', params: { fp: tv.fp } });
+                })}
+                onLongPress={() => confirmForgetTv(tv)}
+              />
+            )}
+          </SwipeRow>
+        ))}
+        {unpaired.map((f) => (
+          <ListRow
+            key={f.name}
+            icon="tv"
+            label={f.name}
+            detail="On this Wi-Fi · tap to pair"
+            onPress={() => {
+              tick();
+              onClose();
+              router.push({ pathname: '/tv-pair', params: { host: f.host, name: f.name, bt: f.bt ?? '' } });
+            }}
+          />
+        ))}
+        <ListRow
+          icon="add"
+          label="Add a TV"
+          tone="accent"
+          onPress={() => {
+            onClose();
+            router.push('/tv-pair');
+          }}
+        />
+      </ListGroup>
     </Sheet>
   );
 }

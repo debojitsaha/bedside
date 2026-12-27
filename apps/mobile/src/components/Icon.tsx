@@ -56,6 +56,10 @@ import LMouse from 'lucide-react-native/icons/mouse';
 import LPower from 'lucide-react-native/icons/power';
 import LTrash2 from 'lucide-react-native/icons/trash-2';
 import LWifi from 'lucide-react-native/icons/wifi';
+import LTv from 'lucide-react-native/icons/tv';
+import LHouse from 'lucide-react-native/icons/house';
+import LUndo2 from 'lucide-react-native/icons/undo-2';
+import LChevronUp from 'lucide-react-native/icons/chevron-up';
 import Svg, { Path } from 'react-native-svg';
 
 import { useTheme } from '../lib/theme';
@@ -118,6 +122,11 @@ const LUCIDE: Record<IconName, LucideIcon> = {
   power: LPower,
   trash: LTrash2,
   wifi: LWifi,
+  tv: LTv,
+  home: LHouse,
+  ret: LUndo2,
+  up: LChevronUp,
+  left: LChevronLeft,
 };
 
 export function Icon({ name, size = 22, color }: { name: IconName; size?: number; color?: string }) {

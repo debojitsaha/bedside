@@ -1,4 +1,4 @@
-// Bedside's phone-side native features, Android: NSD discovery of agents,
+// Bedside's phone-side native features, Android: NSD discovery of agents and TVs,
 // Wake-on-LAN, lock screen / notification controls and volume buttons through a
 // MediaSession. Same JS API and events as the Swift side.
 
@@ -11,11 +11,12 @@ import expo.modules.kotlin.records.Record
 
 class BedsideNativeModule : Module() {
   private var discovery: BedsideDiscovery? = null
+  private var tvDiscovery: BedsideDiscovery? = null
 
   override fun definition() = ModuleDefinition {
     Name("BedsideNative")
 
-    Events("onService", "onServiceLost", "onRemoteCommand", "onVolumeButton", "onHeartbeat")
+    Events("onService", "onServiceLost", "onTv", "onTvLost", "onRemoteCommand", "onVolumeButton", "onHeartbeat")
 
     OnCreate {
       BedsideMedia.onCommand = { command, positionMs ->
@@ -32,6 +33,8 @@ class BedsideNativeModule : Module() {
     OnDestroy {
       discovery?.stop()
       discovery = null
+      tvDiscovery?.stop()
+      tvDiscovery = null
       BedsideMedia.onCommand = null
       BedsideMedia.onVolume = null
       BedsideMedia.onHeartbeat = null
@@ -46,11 +49,16 @@ class BedsideNativeModule : Module() {
         val d = discovery ?: BedsideDiscovery(context) { name, body -> sendEvent(name, body) }
         discovery = d
         d.start()
+        val tv = tvDiscovery
+          ?: BedsideDiscovery(context, "_androidtvremote2._tcp", "onTv", "onTvLost") { name, body -> sendEvent(name, body) }
+        tvDiscovery = tv
+        tv.start()
       }
     }
 
     Function("stopDiscovery") {
       discovery?.stop()
+      tvDiscovery?.stop()
     }
 
     // Wake-on-LAN (runs off the main thread, as every AsyncFunction here does)

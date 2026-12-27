@@ -1,4 +1,4 @@
-// First launch, no computers saved.
+// First launch, no computers saved. A TV can be set up from here too.
 import { router } from 'expo-router';
 import { Linking, Platform, Pressable, View } from 'react-native';
 
@@ -18,7 +18,7 @@ const ROWS: [IconName, string, string][] = [
   ['lock', 'Private to your Wi-Fi', 'Encrypted, no account, no cloud'],
 ];
 
-export function Welcome() {
+export function Welcome({ onTv }: { onTv: () => void }) {
   const { colors } = useTheme();
   return (
     <Screen>
@@ -48,6 +48,7 @@ export function Welcome() {
       </View>
       <View className="flex-1" />
       <Button label="Pair your computer" onPress={() => router.push('/pair')} />
+      <Button label="Control a TV" icon="tv" variant="secondary" className="mt-2.5" onPress={onTv} />
       {WEB_LINK ? (
         <View className="mt-3 items-center py-1">
           <Text size={12} tone="muted" accessibilityRole="link" {...WEB_LINK}>
