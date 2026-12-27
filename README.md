@@ -31,6 +31,7 @@ plus the browser extension. You can also pick files on the [download page](https
 | [Bedside-mac.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-mac.zip) | Bedside.app (Apple silicon, macOS 13 or later) | Mac |
 | [Bedside-windows.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-windows.zip) | bedside-agent.exe, LICENSE, NOTICE (Windows 10 or 11) | Windows |
 | [Bedside-extension.zip](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-extension.zip) | Browser extension for Chrome, Edge and Brave | Any computer |
+| [Bedside-extension-firefox.xpi](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-extension-firefox.xpi) | Browser extension for Firefox 140 or later | Any computer |
 | [Bedside-iphone.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone.ipa) | iPhone app | iPhone |
 | [Bedside-iphone-extras.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone-extras.ipa) | iPhone app plus home screen widget, Siri shortcuts and Apple Watch app | iPhone |
 | [Bedside-android.apk](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-android.apk) | Android app | Android |
@@ -77,12 +78,12 @@ app screens in your browser, in all 15 themes, light or dark, with either icon s
 - 15 themes in light and dark, Material Rounded or Lucide icons, an app icon that follows the theme.
 
 **Desktop app (Mac and Windows)**
-- Lives in the menu bar or tray: address, PIN, match code and a pairing QR code, connected phones
-  and extension status, Start Automatically, and a confirmation before quitting.
+- Lives in the menu bar or tray: a pairing window with the QR code, address, PIN and match code,
+  connected phones and extension status, Start Automatically, and a confirmation before quitting.
 - Controls every app that reports to the system's media controls (macOS Now Playing, Windows media
   controls), plus system volume, keyboard and pointer.
 
-**Browser extension (Chrome, Edge, Brave)**
+**Browser extension (Chrome, Edge, Brave, Firefox)**
 - Netflix, YouTube, Prime Video and JioHotstar: artwork, episode names, skip intro/recap/ads, next
   episode, subtitles, fullscreen, speed, audio tracks and up next where the site supports them.
 
@@ -99,7 +100,7 @@ Bedside isn't in the app stores, so each device needs one extra step. The bundle
 1. Unzip and move **Bedside.app** to Applications.
 2. It isn't notarized, so the first time right-click it and choose **Open**, or run
    `xattr -dr com.apple.quarantine /Applications/Bedside.app`.
-3. A Bedside icon appears in the menu bar. Allow **Local Network**, and allow **Accessibility** when
+3. A Bedside icon appears in the menu bar, and a short message says Bedside is running. Allow **Local Network**, and allow **Accessibility** when
    asked (fullscreen, volume keys, the keyboard and the trackpad need it).
 
 Needs an Apple silicon Mac with macOS 13 or later.
@@ -108,7 +109,8 @@ Needs an Apple silicon Mac with macOS 13 or later.
 
 1. Unzip to a folder you'll keep and run **bedside-agent.exe**.
 2. It isn't signed, so SmartScreen warns: **More info → Run anyway**.
-3. A Bedside icon appears in the tray. Turn on **Start Automatically** in its menu.
+3. A Bedside icon appears in the tray (maybe behind the **^** arrow), and a short message says
+   Bedside is running. Turn on **Start Automatically** in its menu.
 
 ### Browser extension (Chrome, Edge, Brave), on each computer
 
@@ -116,6 +118,12 @@ Needs an Apple silicon Mac with macOS 13 or later.
 2. Open `chrome://extensions`, turn on **Developer mode**, **Load unpacked** → pick the folder.
 3. The desktop app registers itself with the browser when it starts; the extension popup shows
    **Connected** while it runs.
+
+### Firefox, on each computer
+
+1. Download **Bedside-extension-firefox.xpi**, drag it into a Firefox window (140 or later) and click
+   **Add**.
+2. The desktop app connects to it on its own; the extension popup shows **Connected** while it runs.
 
 ### iPhone
 
@@ -193,12 +201,13 @@ flowchart LR
 | Phone app | `apps/mobile` | Expo + Expo Router, NativeWind, a native module (Swift and Kotlin) for the pinned socket, discovery, lock screen and volume buttons |
 | Browser extension | `apps/extension` | MV3, TypeScript, esbuild |
 | Protocol | `packages/protocol` | zod schemas shared by the phone and the extension, see [`docs/PROTOCOL.md`](docs/PROTOCOL.md) |
+| TV remote | `packages/tv` | Android TV Remote protocol v2 (groundwork, not in the app yet), see [`docs/TV.md`](docs/TV.md) |
 
 ```sh
 scripts/fetch-mediaremote-adapter.sh            # macOS only, once
 cargo run -p bedside-agent                      # tray app
 cargo run -p bedside-agent -- --headless        # terminal: PIN, QR code, live now-playing log
-pnpm install && pnpm build:extension            # -> apps/extension/dist
+pnpm install && pnpm build:extension            # -> apps/extension/dist and dist-firefox
 cd apps/mobile && npx expo run:android          # or run:ios --device
 cd apps/mobile && npx expo start --web          # web preview; add ?demo=remote-netflix for sample data
 ```
