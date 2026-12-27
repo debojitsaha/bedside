@@ -35,8 +35,7 @@ plus the browser extension. You can also pick files on the [download page](https
 | [Bedside-iphone-extras.ipa](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-iphone-extras.ipa) | iPhone app plus home screen widget, Siri shortcuts and Apple Watch app | iPhone |
 | [Bedside-android.apk](https://github.com/debojitsaha/bedside/releases/latest/download/Bedside-android.apk) | Android app | Android |
 
-Checksums: [SHA256SUMS.txt](https://github.com/debojitsaha/bedside/releases/latest/download/SHA256SUMS.txt).
-What changed: [CHANGELOG.md](CHANGELOG.md).
+Older versions are on the [Releases](https://github.com/debojitsaha/bedside/releases) page; what changed is in the [CHANGELOG](CHANGELOG.md).
 
 ## Screens
 
@@ -63,7 +62,8 @@ Pairing, the trackpad, speed, audio, up next and the rest are in the live galler
 **Try them live:** the [screen gallery](https://debojitsaha.github.io/bedside/#screens) runs the real
 app screens in your browser, in all 15 themes, light or dark, with either icon set.
 
-## Features
+<details id="features">
+<summary><h2>Features</h2></summary>
 
 **Phone app (iPhone and Android)**
 - Remote with artwork, title and episode, a scrubber, play/pause, jump 10 s, previous/next,
@@ -86,7 +86,10 @@ app screens in your browser, in all 15 themes, light or dark, with either icon s
 - Netflix, YouTube, Prime Video and JioHotstar: artwork, episode names, skip intro/recap/ads, next
   episode, subtitles, fullscreen, speed, audio tracks and up next where the site supports them.
 
-<h2 id="install">Install</h2>
+</details>
+
+<details id="install">
+<summary><h2>Installation</h2></summary>
 
 Bedside isn't in the app stores, so each device needs one extra step. The bundles include an
 `INSTALL.txt` with the same steps.
@@ -132,6 +135,11 @@ If Sideloadly can't sign it with your Apple ID, use the plain one.
 Download **Bedside-android.apk** on the phone, open it and allow installing from your browser or
 files app.
 
+To check a download wasn't altered, compare it with
+[SHA256SUMS.txt](https://github.com/debojitsaha/bedside/releases/latest/download/SHA256SUMS.txt) (`shasum -a 256 <file>`).
+
+</details>
+
 ## Pairing
 
 1. On the computer, open the Bedside menu → **Show Pairing Code**.
@@ -154,14 +162,29 @@ Computers on your Wi-Fi also show up under **Nearby** on their own.
 Every version stays on the [Releases](https://github.com/debojitsaha/bedside/releases) page. To go
 back, download the files from an earlier release and install them over the current ones.
 
-## Building from source
+## Architecture
 
+```mermaid
+flowchart LR
+  phone["Phone app<br/>(iPhone, Android)"] -- "WSS over your Wi-Fi<br/>TLS, pinned certificate" --> agent["Desktop app<br/>(Mac, Windows tray)"]
+  agent -- "Now Playing (macOS)<br/>SMTC (Windows)" --> os["Media apps<br/>Spotify, VLC, Music…"]
+  agent --> sys["Volume, keyboard,<br/>trackpad, display sleep"]
+  agent -- "Native Messaging" --> ext["Browser extension"]
+  ext --> sites["Netflix, YouTube,<br/>Prime Video, JioHotstar"]
 ```
-iPhone/Android app ──wss (pinned TLS, LAN)──▶ desktop app ──▶ OS media (Windows SMTC / macOS Now Playing)
-                                                  │         ├─▶ keyboard + trackpad
-                                                  │         └─▶ volume
-                                                  └─Native Messaging─▶ browser extension ─▶ Netflix, YouTube, Prime, JioHotstar
-```
+
+- **Phone app** (Expo, React Native): the remote. Finds computers with Bonjour, pairs once by QR
+  code or address + PIN, then keeps an encrypted WebSocket open while you use it.
+- **Desktop app** (Rust): a menu bar / tray app that accepts the phone, reads and controls what's
+  playing through the OS media APIs, and handles volume, keyboard, trackpad, sleep timer and
+  display sleep.
+- **Browser extension** (Manifest V3): talks to the desktop app through Native Messaging and drives
+  the site players directly, for artwork, episode names, skip intro, subtitles, speed, audio and up next.
+- **Protocol** (`packages/protocol`): one set of zod schemas shared by all three, so every message is
+  checked on both ends.
+
+<details id="build">
+<summary><h2>Building from source</h2></summary>
 
 | Part | Path | Stack |
 | --- | --- | --- |
@@ -195,6 +218,8 @@ CI: each platform has its own workflow (**build-windows**, **build-macos**, **bu
 - **Site buttons** for skip intro and next episode change when sites redesign; every action also falls
   back to finding a visible button by its label.
 - **Netflix** seeking goes through Netflix's own page player, since setting `currentTime` breaks it.
+
+</details>
 
 ## Credits and license
 
