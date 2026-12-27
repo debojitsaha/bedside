@@ -43,6 +43,9 @@ jobs:
   android:
     if: github.event_name == 'push'
     uses: ./.github/workflows/build-android.yml
+    with:
+      release: true
+    secrets: inherit
   ios:
     if: github.event_name == 'push'
     uses: ./.github/workflows/build-ios.yml
